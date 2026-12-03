@@ -22,6 +22,17 @@ Consumers pin a date tag and bump it via Renovate. Two rules make that safe:
 
 ---
 
+## 2026-12-03
+
+### Added
+
+- **`ai-claude-review.yml`**: install the GitHub CLI when the runner lacks
+  `gh`, so the review runs on self-hosted runners built from images without it
+  (e.g. `ghcr.io/actions/actions-runner`). The step downloads a pinned `gh`
+  release for Linux amd64/arm64, verifies it against the release checksums and
+  adds it to `PATH` without sudo. Runners that already have `gh`, including
+  GitHub-hosted ones, are unchanged.
+
 ## 2026-11-12
 
 ### Fixed
