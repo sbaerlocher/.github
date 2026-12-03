@@ -97,7 +97,11 @@ jobs:
     #   token, so the job would post zero comments and look broken. Skip cleanly
     #   instead. (Switching to `pull_request_target` would re-enable this but trades
     #   away the safety of running on the PR's own code.)
+    # - private repos: Actions minutes are billed there, free on public repos.
+    #   Gated at job level so no runner starts and the job reports `skipped`,
+    #   which satisfies a required check, instead of `failure`.
     if: |
+      !github.event.repository.private &&
       !github.event.pull_request.draft &&
       github.event.pull_request.user.login != 'renovate[bot]' &&
       github.event.pull_request.user.login != 'dependabot[bot]' &&

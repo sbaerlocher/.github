@@ -127,12 +127,13 @@ All files live in [.github/workflows/](./.github/workflows/).
   drifting resource addresses in the issue body and comments only when that set
   changes (no summary → unchanged: comment on every run).
 
-### AI — Private Repos Only (2)
+### AI (2)
 
 - [`ai-claude.yml`](./.github/workflows/ai-claude.yml)
   — On-demand `@claude` mentions in issues and PRs
 - [`ai-claude-review.yml`](./.github/workflows/ai-claude-review.yml)
-  — Automatic code review on PRs (uses REVIEW.md as context)
+  — Automatic code review on PRs (uses REVIEW.md as context). Public repos
+  only: in a private repo the job reports `skipped` without starting a runner.
 
 ### E2E (2)
 
@@ -194,8 +195,9 @@ tag up to date):
 
 - **Public repos (any language)** — add `security-code.yml` (CodeQL).
   Weekly `security-*` scans recommended.
-- **Private repos (any language)** — add `ai-claude-review.yml` and
-  `ai-claude.yml`.
+- **Public repos (any language)** — `ai-claude-review.yml` for automatic
+  reviews; it skips itself in private repos to save Actions minutes.
+- **Private repos (any language)** — add `ai-claude.yml`.
 
 Weekly security scans should be scheduled at `0 6 * * 1` (Monday 06:00 UTC).
 Never wire scheduled workflows as required status checks — they don't run on

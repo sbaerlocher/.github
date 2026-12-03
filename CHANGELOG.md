@@ -22,6 +22,16 @@ Consumers pin a date tag and bump it via Renovate. Two rules make that safe:
 
 ---
 
+## 2026-12-03
+
+### ⚠ BREAKING
+
+- **`ai-claude-review.yml`**: the `claude-review` job no longer runs in private
+  repositories; it reports `skipped` without starting a runner, which saves the
+  billed Actions minutes. A skipped job counts as passed for required checks, so
+  no merge is blocked. Migration: none needed for public repos; a private repo
+  that still needs the automatic review keeps its current date tag pinned.
+
 ## 2026-11-12
 
 ### Fixed
