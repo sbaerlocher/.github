@@ -126,7 +126,7 @@ jobs:
       - name: Install GitHub CLI if missing
         env:
           # renovate: datasource=github-releases depName=cli/cli extractVersion=^v(?<version>.*)$
-          GH_VERSION: '2.106.0'
+          GH_VERSION: '2.106.1'
         run: |
           set -euo pipefail
 
