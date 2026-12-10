@@ -172,6 +172,8 @@ jobs:
           && steps.tflint-setup.outcome != 'failure'
           && inputs.enable-tflint
         continue-on-error: true
+        env:
+          GITHUB_TOKEN_github_com: ${{ github.token }}
         working-directory: ${{ inputs.working-directory }}
         run: tflint --init
 
