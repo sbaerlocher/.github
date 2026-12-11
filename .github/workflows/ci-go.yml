@@ -147,7 +147,7 @@ on:
         value: ${{ jobs.test-and-lint.outputs.coverage }}
       version:
         description: 'Version extracted from git ref or sha'
-        value: ${{ jobs.setup.outputs.version }}
+        value: ${{ jobs.test-and-lint.outputs.version }}
     secrets:
       CODECOV_TOKEN:
         required: false
@@ -163,53 +163,15 @@ concurrency:
   cancel-in-progress: ${{ inputs.cancel-in-progress }}
 
 jobs:
-  setup:
-    name: Setup
-    runs-on: ${{ inputs.runner }}
-    timeout-minutes: 20
-    outputs:
-      version: ${{ steps.version.outputs.version }}
-      should-run-tests: ${{ steps.should-run.outputs.tests }}
-      should-run-security: ${{ steps.should-run.outputs.security }}
-
-    steps:
-      - name: Checkout code
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-          fetch-depth: 0
-
-      - name: Determine what should run
-        id: should-run
-        run: |
-          echo "tests=true" >> "$GITHUB_OUTPUT"
-          echo "security=true" >> "$GITHUB_OUTPUT"
-
-      - name: Get version
-        id: version
-        env:
-          REF: ${{ github.ref }}
-          REF_NAME: ${{ github.ref_name }}
-          SHA: ${{ github.sha }}
-        run: |
-          set -euo pipefail
-          if [[ "$REF" =~ ^refs/tags/v.* ]]; then
-            VERSION="$REF_NAME"
-          else
-            VERSION="$SHA"
-            VERSION="${VERSION:0:8}"
-          fi
-          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
-          echo "Version: $VERSION"
-
+  # No separate `setup` job: it only computed the version string and two
+  # constant flags, and billing rounded each of its runs up to a full minute.
   test-and-lint:
     name: Test & Lint
     runs-on: ${{ inputs.runner }}
     timeout-minutes: 20
-    needs: setup
-    if: needs.setup.outputs.should-run-tests == 'true'
     outputs:
       coverage: ${{ steps.coverage.outputs.coverage }}
+      version: ${{ steps.version.outputs.version }}
 
     # `services:` takes no `if:`, so the service is gated on its image: an
     # empty `image:` makes the runner skip the container, which is the
@@ -244,6 +206,23 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+
+      - name: Get version
+        id: version
+        env:
+          REF: ${{ github.ref }}
+          REF_NAME: ${{ github.ref_name }}
+          SHA: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          if [[ "$REF" =~ ^refs/tags/v.* ]]; then
+            VERSION="$REF_NAME"
+          else
+            VERSION="$SHA"
+            VERSION="${VERSION:0:8}"
+          fi
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          echo "Version: $VERSION"
 
       - name: Set up Go
         uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
@@ -361,7 +340,7 @@ jobs:
         if: inputs.binary-path != ''
         env:
           BINARY_PATH: ${{ inputs.binary-path }}
-          VERSION: ${{ needs.setup.outputs.version }}
+          VERSION: ${{ steps.version.outputs.version }}
         run: |
           mkdir -p bin
           BINARY_NAME=$(basename "$BINARY_PATH")
@@ -390,7 +369,7 @@ jobs:
           echo "Binary tests passed successfully"
 
   security-scan:
-    name: Scan Security (${{ matrix.scanner }})
+    name: Scan Security
     runs-on: ${{ inputs.runner }}
     timeout-minutes: 30
     # Job-level grant: SARIF upload (enable-sarif-upload) needs
@@ -399,17 +378,8 @@ jobs:
       actions: read
       contents: read
       security-events: write
-    needs: [setup, test-and-lint]
-    if: >-
-      always() &&
-      inputs.enable-security-scans &&
-      needs.setup.outputs.should-run-security == 'true' &&
-      !contains(needs.*.result, 'failure') &&
-      !contains(needs.*.result, 'cancelled')
-    strategy:
-      matrix:
-        scanner: [gosec, govulncheck, trivy-fs]
-      fail-fast: false
+    needs: [test-and-lint]
+    if: inputs.enable-security-scans
 
     steps:
       - name: Checkout code
@@ -418,15 +388,19 @@ jobs:
           persist-credentials: false
 
       - name: Set up Go
-        if: matrix.scanner == 'gosec' || matrix.scanner == 'govulncheck'
         uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version: ${{ inputs.go-version }}
           check-latest: true
           cache: true
 
+      # One job, not a three-leg scanner matrix: billing rounded each leg up
+      # to a full minute. `continue-on-error` on each scanner plus the enforce
+      # step at the end keep the old `fail-fast: false`: one failing scanner
+      # no longer hides the others, and the job still goes red.
       - name: Run gosec Security Scanner
-        if: matrix.scanner == 'gosec'
+        id: gosec
+        continue-on-error: true
         env:
           # renovate: datasource=github-releases depName=securego/gosec
           GOSEC_VERSION: 'v2.30.0'
@@ -435,7 +409,8 @@ jobs:
           gosec -no-fail -fmt sarif -out gosec.sarif ./...
 
       - name: Run govulncheck
-        if: matrix.scanner == 'govulncheck'
+        id: govulncheck
+        continue-on-error: true
         env:
           # renovate: datasource=go depName=golang.org/x/vuln
           GOVULNCHECK_VERSION: 'v1.11.0'
@@ -500,7 +475,7 @@ jobs:
           echo "::notice::No reachable vulnerabilities found by govulncheck"
 
       - name: Upload govulncheck report
-        if: always() && matrix.scanner == 'govulncheck'
+        if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: ${{ inputs.artifact-name-prefix }}govulncheck-report
@@ -509,7 +484,8 @@ jobs:
           if-no-files-found: ignore
 
       - name: Run Trivy filesystem scanner
-        if: matrix.scanner == 'trivy-fs'
+        id: trivy-fs
+        continue-on-error: true
         uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
         with:
           scan-type: 'fs'
@@ -519,13 +495,34 @@ jobs:
           severity: 'MEDIUM,HIGH,CRITICAL'
           ignore-unfixed: true
 
-      - name: Upload SARIF file
-        if: inputs.enable-sarif-upload && (matrix.scanner == 'gosec' || matrix.scanner == 'trivy-fs')
+      - name: Upload gosec SARIF
+        if: inputs.enable-sarif-upload && steps.gosec.outcome == 'success'
         uses: github/codeql-action/upload-sarif@819595899d1cfe1cc8699600736abce75d59edb3 # v4.39.6
         with:
-          sarif_file: ${{ matrix.scanner }}.sarif
-          category: ${{ matrix.scanner }}
+          sarif_file: gosec.sarif
+          category: gosec
         continue-on-error: true
+
+      - name: Upload Trivy SARIF
+        if: inputs.enable-sarif-upload && steps.trivy-fs.outcome == 'success'
+        uses: github/codeql-action/upload-sarif@819595899d1cfe1cc8699600736abce75d59edb3 # v4.39.6
+        with:
+          sarif_file: trivy-fs.sarif
+          category: trivy-fs
+        continue-on-error: true
+
+      - name: Enforce security scan result
+        if: ${{ !cancelled() }}
+        env:
+          GOSEC: ${{ steps.gosec.outcome }}
+          GOVULNCHECK: ${{ steps.govulncheck.outcome }}
+          TRIVY_FS: ${{ steps.trivy-fs.outcome }}
+        run: |
+          rc=0
+          for pair in "gosec=$GOSEC" "govulncheck=$GOVULNCHECK" "trivy-fs=$TRIVY_FS"; do
+            [ "${pair#*=}" = success ] || { echo "::error::${pair%%=*}: ${pair#*=}"; rc=1; }
+          done
+          exit "$rc"
 
   codeql-analysis:
     name: Analyze Code
@@ -538,7 +535,7 @@ jobs:
       actions: read
       contents: read
       security-events: write
-    needs: [setup, test-and-lint]
+    needs: [test-and-lint]
     if: >-
       always() &&
       inputs.enable-codeql &&

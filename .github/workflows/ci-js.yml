@@ -436,6 +436,23 @@ jobs:
             exit 1
           fi
 
+      # Step summary instead of a separate `Create Summary` job: that job only
+      # echoed results the run page already shows, and billing rounded each of
+      # its runs up to a full minute.
+      - name: Generate Summary
+        if: ${{ !cancelled() }}
+        env:
+          PACKAGE_MANAGER: ${{ inputs.package-manager }}
+          WORKING_DIRECTORY: ${{ inputs.working-directory }}
+          COVERAGE: ${{ steps.coverage.outputs.coverage }}
+        run: |
+          {
+            printf '### CI — JavaScript/TypeScript\n\n'
+            printf '**Coverage:** %s\n' "${COVERAGE:-n/a}"
+            printf '**Package Manager:** %s\n' "$PACKAGE_MANAGER"
+            printf '**Working Directory:** %s\n' "$WORKING_DIRECTORY"
+          } >> "$GITHUB_STEP_SUMMARY"
+
   # One job, not a three-leg matrix. Each leg gated every step on its own
   # `matrix.scanner` value, so the legs shared no work — they shared a job body
   # and paid three runner starts for it, and billing rounds every start up to a
@@ -667,44 +684,3 @@ jobs:
           fail-on-severity: moderate
           allow-licenses: Apache-2.0, BSD-2-Clause, BSD-2-Clause-Views, BSD-3-Clause, ISC, MIT, 0BSD, LGPL-2.1+, MPL-2.0, BlueOak-1.0.0, CC-BY-4.0, CC0-1.0, OFL-1.1, LicenseRef-scancode-google-patent-license-golang, BSD-3-Clause AND LicenseRef-scancode-google-patent-license-golang, BSD-2-Clause AND BSD-2-Clause-Views
           allow-dependencies-licenses: ${{ inputs.allowed-dependency-licenses }}
-
-  summary:
-    name: Create Summary
-    runs-on: ${{ inputs.runner }}
-    timeout-minutes: 5
-    needs: [quality-and-test, security-scan, dependency-review]
-    if: always() && !cancelled()
-    steps:
-      - name: Generate Summary
-        env:
-          PACKAGE_MANAGER: ${{ inputs.package-manager }}
-          WORKING_DIRECTORY: ${{ inputs.working-directory }}
-          REPOSITORY: ${{ github.repository }}
-          REF_NAME: ${{ github.ref_name }}
-          QUALITY_RESULT: ${{ needs.quality-and-test.result }}
-          SECURITY_RESULT: ${{ needs.security-scan.result }}
-          DEPENDENCY_RESULT: ${{ needs.dependency-review.result }}
-          COVERAGE: ${{ needs.quality-and-test.outputs.coverage }}
-        # Every value arrives via `env:` and both heredoc delimiters are quoted,
-        # so nothing in the template bodies is expanded by the shell. The
-        # dynamic lines are emitted with `printf` between the heredocs.
-        run: |
-          TIMESTAMP=$(date -u '+%Y-%m-%d %H:%M:%S UTC')
-          {
-            cat << 'EOF'
-          # CI — JavaScript/TypeScript
-
-          EOF
-            printf '**Timestamp:** %s\n**Repository:** %s @ %s\n\n' \
-              "$TIMESTAMP" "$REPOSITORY" "$REF_NAME"
-            cat << 'EOF'
-          | Job | Status |
-          | --- | --- |
-          EOF
-            printf '| Quality & Tests | %s |\n' "$QUALITY_RESULT"
-            printf '| Security Scan | %s |\n' "$SECURITY_RESULT"
-            printf '| Dependency Review | %s |\n\n' "$DEPENDENCY_RESULT"
-            printf '**Coverage:** %s\n' "$COVERAGE"
-            printf '**Package Manager:** %s\n' "$PACKAGE_MANAGER"
-            printf '**Working Directory:** %s\n' "$WORKING_DIRECTORY"
-          } >> "$GITHUB_STEP_SUMMARY"

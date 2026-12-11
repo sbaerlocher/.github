@@ -22,6 +22,32 @@ Consumers pin a date tag and bump it via Renovate. Two rules make that safe:
 
 ---
 
+## 2026-12-12
+
+### ⚠ BREAKING
+
+- **`ci-go.yml`**: the `Setup` job is gone (version detection moved into
+  `Test & Lint`), and the three `Scan Security (<scanner>)` matrix jobs are one
+  `Scan Security` job. Migration: replace required checks on
+  `… / Setup` or `… / Scan Security (…)` with `All Checks Passed`.
+- **`ci-js.yml`**: the `Create Summary` job is gone; `Test & Lint` writes the
+  summary as its last step. Migration: drop a required check on
+  `… / Create Summary`.
+- **`renovate-base.json`**: Renovate opens update PRs on Monday before 6 am
+  only, not daily. Vulnerability alerts keep `schedule: at any time`.
+  Migration: none; tick a dependency in the Dependency Dashboard for an urgent
+  update.
+
+### Added
+
+- **`secret-scan` action**: Gitleaks, TruffleHog (verified only) and the key
+  pattern greps as steps, with checksum-verified binaries instead of Docker,
+  for the inline `All Checks Passed` gate.
+- **`needs-gate` action**: fails the gate when any job in `needs` ended other
+  than `success` or `skipped`.
+- **`pull-request.yml`** (internal): `All Checks Passed` gate using both
+  actions from the PR's checkout.
+
 ## 2026-12-11
 
 ### ⚠ BREAKING

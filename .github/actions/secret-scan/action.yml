@@ -1,0 +1,164 @@
+---
+name: 'Secret Scan'
+description: |
+  Gitleaks, TruffleHog (verified secrets only) and two key-pattern greps in
+  one step sequence, for the inline `All Checks Passed` gate. Both scanners
+  run as release binaries with checksum verification, so the action needs no
+  Docker and no `pull-requests: read`, and runs on ARC runners too.
+  Linux runners only (release binaries for linux). Requires a prior
+  `actions/checkout` with `fetch-depth: 0`.
+author: 'sbaerlocher'
+
+inputs:
+  working-directory:
+    description: 'Directory to scan'
+    required: false
+    default: '.'
+  gitleaks-version:
+    description: 'Gitleaks version without the v prefix'
+    required: false
+    # renovate: datasource=github-releases depName=gitleaks/gitleaks extractVersion=^v(?<version>.+)$
+    default: '8.30.1'
+  trufflehog-version:
+    description: 'TruffleHog version without the v prefix'
+    required: false
+    # renovate: datasource=github-releases depName=trufflesecurity/trufflehog extractVersion=^v(?<version>.+)$
+    default: '3.100.1'
+
+runs:
+  using: composite
+  steps:
+    - name: Install Gitleaks and TruffleHog
+      shell: bash
+      env:
+        GITLEAKS_VERSION: ${{ inputs.gitleaks-version }}
+        TRUFFLEHOG_VERSION: ${{ inputs.trufflehog-version }}
+      run: |
+        set -euo pipefail
+        if [ "$RUNNER_OS" != Linux ]; then
+          echo "::error::secret-scan runs on Linux runners only (got $RUNNER_OS)"
+          exit 1
+        fi
+        case "$RUNNER_ARCH" in
+          X64) gl_arch=x64; th_arch=amd64 ;;
+          ARM64) gl_arch=arm64; th_arch=arm64 ;;
+          *) echo "::error::Unsupported runner architecture: $RUNNER_ARCH"; exit 1 ;;
+        esac
+        bin="$RUNNER_TEMP/secret-scan-bin"
+        mkdir -p "$bin"
+        cd "$RUNNER_TEMP"
+        # Fetch tarball and checksum list, verify (fail-closed: no matching
+        # line aborts via pipefail), extract the one binary into $bin.
+        fetch() {
+          local base=$1 tarball=$2 sums=$3 name=$4
+          curl --fail --silent --show-error --location -o "$tarball" "$base/$tarball"
+          curl --fail --silent --show-error --location -o "$sums" "$base/$sums"
+          grep -E "  ${tarball}\$" "$sums" | sha256sum -c -
+          tar -xzf "$tarball" -C "$bin" "$name"
+          rm -f "$tarball" "$sums"
+        }
+        fetch "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}" \
+          "gitleaks_${GITLEAKS_VERSION}_linux_${gl_arch}.tar.gz" \
+          "gitleaks_${GITLEAKS_VERSION}_checksums.txt" gitleaks
+        fetch "https://github.com/trufflesecurity/trufflehog/releases/download/v${TRUFFLEHOG_VERSION}" \
+          "trufflehog_${TRUFFLEHOG_VERSION}_linux_${th_arch}.tar.gz" \
+          "trufflehog_${TRUFFLEHOG_VERSION}_checksums.txt" trufflehog
+        echo "$bin" >> "$GITHUB_PATH"
+
+    # Scan range: the PR's commits, the pushed commits, or (dispatch,
+    # schedule, first push of a branch) the last commit for TruffleHog and the
+    # full history for Gitleaks, as gitleaks-action and the TruffleHog action
+    # did in security-secrets.yml.
+    - name: Determine scan range
+      id: range
+      shell: bash
+      env:
+        PR_BASE: ${{ github.event.pull_request.base.sha }}
+        PR_HEAD: ${{ github.event.pull_request.head.sha }}
+        PUSH_BEFORE: ${{ github.event.before }}
+      run: |
+        set -euo pipefail
+        base="" head=$(git rev-parse HEAD)
+        if [ -n "$PR_BASE" ]; then
+          base=$PR_BASE head=$PR_HEAD
+        elif [ -n "$PUSH_BEFORE" ] && [ "$PUSH_BEFORE" != 0000000000000000000000000000000000000000 ] \
+            && git cat-file -e "${PUSH_BEFORE}^{commit}" 2>/dev/null; then
+          base=$PUSH_BEFORE
+        fi
+        printf 'base=%s\nhead=%s\n' "$base" "$head" >> "$GITHUB_OUTPUT"
+
+    - name: Run Gitleaks
+      id: gitleaks
+      continue-on-error: true
+      shell: bash
+      working-directory: ${{ inputs.working-directory }}
+      env:
+        BASE: ${{ steps.range.outputs.base }}
+        HEAD_SHA: ${{ steps.range.outputs.head }}
+      run: |
+        set -euo pipefail
+        if [ -n "$BASE" ]; then
+          gitleaks git --redact --verbose --log-opts="${BASE}..${HEAD_SHA}" .
+        else
+          gitleaks git --redact --verbose .
+        fi
+
+    - name: Run TruffleHog
+      id: trufflehog
+      if: ${{ !cancelled() }}
+      continue-on-error: true
+      shell: bash
+      working-directory: ${{ inputs.working-directory }}
+      env:
+        BASE: ${{ steps.range.outputs.base }}
+        HEAD_SHA: ${{ steps.range.outputs.head }}
+      run: |
+        set -euo pipefail
+        since=${BASE:-$(git rev-parse --verify --quiet HEAD~1 || true)}
+        # TruffleHog needs the repository root, not a subdirectory of it.
+        args=(git "file://$(git rev-parse --show-toplevel)" --branch "$HEAD_SHA" --only-verified --fail --no-update --github-actions)
+        [ -n "$since" ] && args+=(--since-commit "$since")
+        trufflehog "${args[@]}"
+
+    - name: Detect key patterns
+      id: patterns
+      if: ${{ !cancelled() }}
+      continue-on-error: true
+      shell: bash
+      working-directory: ${{ inputs.working-directory }}
+      run: |
+        set -uo pipefail
+        rc=0
+        if grep -r -E "AKIA[0-9A-Z]{16}" . \
+            --include="*.tf" --include="*.yml" --include="*.yaml" --include="*.json" --exclude-dir=".git"; then
+          echo "::error::AWS access key pattern detected"
+          rc=1
+        fi
+        if grep -r "BEGIN.*PRIVATE.*KEY" . --include="*.pem" --include="*.key" --exclude-dir=".git"; then
+          echo "::error::Private key content detected"
+          rc=1
+        fi
+        exit "$rc"
+
+    # continue-on-error above only lets every scanner run; this step turns any
+    # finding back into a failed job. `always()`: in a cancelled run the
+    # scanners are skipped, and a skipped scan must not pass.
+    - name: Enforce secret-scan result
+      if: always()
+      shell: bash
+      env:
+        GITLEAKS: ${{ steps.gitleaks.outcome }}
+        TRUFFLEHOG: ${{ steps.trufflehog.outcome }}
+        PATTERNS: ${{ steps.patterns.outcome }}
+      run: |
+        set -euo pipefail
+        {
+          printf '### Secret scan\n\n| Scanner | Result |\n| --- | --- |\n'
+          printf '| Gitleaks | %s |\n| TruffleHog | %s |\n| Key patterns | %s |\n' \
+            "$GITLEAKS" "$TRUFFLEHOG" "$PATTERNS"
+        } >> "$GITHUB_STEP_SUMMARY"
+        rc=0
+        for pair in "Gitleaks=$GITLEAKS" "TruffleHog=$TRUFFLEHOG" "Key patterns=$PATTERNS"; do
+          [ "${pair#*=}" = success ] || { echo "::error::${pair%%=*}: ${pair#*=}"; rc=1; }
+        done
+        exit "$rc"

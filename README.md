@@ -148,13 +148,15 @@ All files live in [.github/workflows/](./.github/workflows/).
 In addition to reusable workflows, this repo ships composite actions under
 [.github/actions/](./.github/actions/) for use from any consumer workflow.
 
-| Action                                                                                | Purpose                                                                  |
-| ------------------------------------------------------------------------------------- | ------------------------------------------------------------------------ |
-| [`setup-dde`](./.github/actions/setup-dde/)                                           | Install the [whatwedo dde](https://github.com/whatwedo/dde) CLI          |
-| [`project`](./.github/actions/project/)                                               | Install dde + run any `dde project:<command>` (default `up`) for E2E     |
-| [`sbom-npm`](./.github/actions/sbom-npm/)                                             | CycloneDX SBOM for npm/pnpm/yarn/bun projects (internal)                 |
-| [`install-kubeconform`](./.github/actions/install-kubeconform/)                       | Install kubeconform with checksum verification (used by `ci-gitops.yml`) |
-| [`validate-observability-configs`](./.github/actions/validate-observability-configs/) | Validate Grafana Alloy and JSON configs in observability Terraform repos |
+| Action                                                                                | Purpose                                                                        |
+| ------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------ |
+| [`setup-dde`](./.github/actions/setup-dde/)                                           | Install the [whatwedo dde](https://github.com/whatwedo/dde) CLI                |
+| [`project`](./.github/actions/project/)                                               | Install dde + run any `dde project:<command>` (default `up`) for E2E           |
+| [`sbom-npm`](./.github/actions/sbom-npm/)                                             | CycloneDX SBOM for npm/pnpm/yarn/bun projects (internal)                       |
+| [`install-kubeconform`](./.github/actions/install-kubeconform/)                       | Install kubeconform with checksum verification (used by `ci-gitops.yml`)       |
+| [`validate-observability-configs`](./.github/actions/validate-observability-configs/) | Validate Grafana Alloy and JSON configs in observability Terraform repos       |
+| [`secret-scan`](./.github/actions/secret-scan/)                                       | Gitleaks, TruffleHog and key patterns as steps of the `All Checks Passed` gate |
+| [`needs-gate`](./.github/actions/needs-gate/)                                         | Fail the gate when any job in `needs` failed or was cancelled                  |
 
 For a complete Playwright + dde E2E job, use the
 [`e2e-dde.yml`](./.github/workflows/e2e-dde.yml) reusable workflow — it

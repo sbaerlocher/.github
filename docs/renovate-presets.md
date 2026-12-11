@@ -16,6 +16,13 @@ runs.
 (`github>sbaerlocher/.github:renovate-base#main`); without it Renovate may
 resolve an older commit. Consumer repos omit `#main`.
 
+## Schedule
+
+`renovate-base.json` runs updates `before 6am on monday` (Europe/Zurich): one
+batch per week instead of one per night, which cuts the CI runs Renovate PRs
+trigger. `vulnerabilityAlerts` keep `schedule: ["at any time"]`, and lock file
+maintenance has its own Wednesday window (below).
+
 ## Merging
 
 `renovate-base.json` sets `platformAutomerge: false`. Renovate merges a green

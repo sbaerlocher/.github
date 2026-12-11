@@ -96,13 +96,12 @@ sed -n "${GATE_LINE},\$p" "$WORKFLOW" | sed -n '1,5p' | grep -q '^ *exit 1$' ||
 # --- artifact upload -------------------------------------------------------
 
 # The raw report is the second half of the diagnosis: `if: always()` because the
-# fail case is the one that needs it, and matrix-scoped because the other two
-# matrix legs never produce the file.
+# fail case is the one that needs it.
 UPLOAD_LINE="$(grep -n '^ *- name: Upload govulncheck report$' "$WORKFLOW" | cut -d: -f1 || true)"
 [ -n "$UPLOAD_LINE" ] || fail "no govulncheck artifact upload step found in ci-go.yml"
 UPLOAD_BLOCK="$(sed -n "${UPLOAD_LINE},$((UPLOAD_LINE + 10))p" "$WORKFLOW")"
-grep -q "if: always() && matrix.scanner == 'govulncheck'" <<<"$UPLOAD_BLOCK" ||
-  fail "govulncheck upload is not 'if: always()' and scoped to the govulncheck matrix leg"
+grep -q "^ *if: always()$" <<<"$UPLOAD_BLOCK" ||
+  fail "govulncheck upload is not 'if: always()'"
 grep -q 'path: govulncheck.json' <<<"$UPLOAD_BLOCK" ||
   fail "govulncheck upload does not carry govulncheck.json"
 grep -q 'uses: actions/upload-artifact@[0-9a-f]\{40\} # v' <<<"$UPLOAD_BLOCK" ||
