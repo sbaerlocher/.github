@@ -50,6 +50,10 @@ Consumers pin a date tag and bump it via Renovate. Two rules make that safe:
 
 ### Fixed
 
+- **`renovate-base.json`**: stop pinning digests for tool versions read from
+  action inputs (depType `uses-with`, e.g. `tflint_version`). The failed pin
+  aborted the whole grouped GitHub Actions branch, so no action update got a
+  PR.
 - **`ai-claude-review.yml`**: after a rebase or force-push the follow-up no
   longer diffs against an unreachable commit; it reviews the full current diff
   for new bugs instead.
