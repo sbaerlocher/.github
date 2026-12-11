@@ -53,7 +53,7 @@ on:
         type: string
         required: false
         # renovate: datasource=github-releases depName=golangci/golangci-lint
-        default: 'v2.15.0'
+        default: 'v2.16.0'
         description: >-
           golangci-lint version, used only when enable-golangci-lint is true.
           Must be v2.x: the pinned golangci-lint-action no longer installs v1.
@@ -230,7 +230,7 @@ jobs:
     services:
       postgres:
         # renovate-expression: datasource=docker depName=postgres versioning=docker
-        image: ${{ inputs.enable-postgres && 'postgres:19-alpine@sha256:cac45fb483caee3668946088a1c0532db89d5285c28dbfeac889b4068296e06f' || '' }}
+        image: ${{ inputs.enable-postgres && 'postgres:19-alpine@sha256:5ff02674c0b20dbb699e58729e56619dec69c9f3f691f303b629c0326f552c89' || '' }}
         env:
           POSTGRES_DB: ${{ inputs.postgres-db }}
           POSTGRES_USER: ${{ inputs.postgres-user }}
@@ -438,7 +438,7 @@ jobs:
         if: matrix.scanner == 'govulncheck'
         env:
           # renovate: datasource=go depName=golang.org/x/vuln
-          GOVULNCHECK_VERSION: 'v1.10.0'
+          GOVULNCHECK_VERSION: 'v1.11.0'
         run: |
           go install "golang.org/x/vuln/cmd/govulncheck@${GOVULNCHECK_VERSION}"
           # govulncheck exits 3 on findings; under the runner's `bash -eo pipefail`
