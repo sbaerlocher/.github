@@ -345,9 +345,10 @@ jobs:
             else: no headings, no tables, no emojis, no free-form prose around them.
             Keep each sentence short and concrete.
 
-            Inline finding (first mode, or a new `[Bug]` in a follow-up):
+            Inline finding (first mode, or a new `[Bug]` in a follow-up). The tag
+            is the finding's severity from "Severity and verdict":
             ```
-            **[Bug]** <the problem in one sentence>
+            **[<Bug|Nit|Pre-existing>]** <the problem in one sentence>
 
             <why it matters: the concrete input or state that goes wrong, at most two sentences>
 
@@ -366,7 +367,7 @@ jobs:
             Review body (`gh pr review --body`), a status line plus bullet lists;
             leave out a list that would be empty:
             ```
-            <Approved: no blocking issues. | Changes requested: N blocking issue(s).>
+            <Approved: no blocking issues. | Changes requested: N blocking issue(s). | Skipped per REVIEW.md: <rule>.>
 
             Blocking:
             - `<path>:<line>` <one sentence>
