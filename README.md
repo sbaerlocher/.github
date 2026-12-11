@@ -10,7 +10,7 @@ Centralized CI/CD building blocks for all repositories under
 each workflow by date tag and let Renovate keep them current.
 
 - **Model:** rolling release with date tags (`YYYY-MM-DD`)
-- **Reusable workflows:** 24 (plus 5 internal to this repo)
+- **Reusable workflows:** 24 (plus 6 internal to this repo)
 
 ---
 

@@ -70,6 +70,8 @@ repo's own checkout:
 - `pull-request.yml` and `weekly-security.yml` call this repo's reusables via
   `uses: ./.github/workflows/<file>`, so PR checks run the copy in the PR.
   Keep them local; a date tag or SHA would test the released version.
+  Exception: `pull-request-review.yml` pins `ai-claude-review.yml` by date
+  tag, so a PR cannot rewrite the reviewer whose approval gates its merge.
 - `test-actions-dde.yml` checks this repo out first and uses
   `./.github/actions/...`. Its `smoke-project-*` jobs still run the tagged
   `setup-dde`, because `project/action.yml` pins `setup-dde` by date tag.
@@ -132,7 +134,9 @@ Read the failing test's header comment before changing a test to pass.
 ## Review
 
 `REVIEW.md` holds the review rules that `ai-claude-review.yml` applies to PRs
-in this repo (wired in `pull-request.yml`).
+in this repo, wired in `pull-request-review.yml`. That trigger lives apart
+from `pull-request.yml` because `claude-code-action` skips any PR that edits
+its triggering workflow file; keep it a thin hull so edits to it stay rare.
 
 ## More docs
 
