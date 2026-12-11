@@ -318,7 +318,7 @@ jobs:
         working-directory: ${{ inputs.working-directory }}
         env:
           # renovate: datasource=pypi depName=pip-licenses
-          PIP_LICENSES_VERSION: '6.0.0'
+          PIP_LICENSES_VERSION: '6.0.1'
         run: |
           pip install "pip-licenses==${PIP_LICENSES_VERSION}"
           echo "Checking Python dependency licenses..."
