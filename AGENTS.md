@@ -72,6 +72,10 @@ repo's own checkout:
   Keep them local; a date tag or SHA would test the released version.
   Exception: `pull-request-review.yml` pins `ai-claude-review.yml` by date
   tag, so a PR cannot rewrite the reviewer whose approval gates its merge.
+
+CodeQL's `actions/unpinned-tag` would flag every date-tag reference. The model
+pack in `.github/codeql/extensions/trusted-owner/` trusts the `sbaerlocher`
+owner for this repo's own scans; third-party actions are still checked.
 - `test-actions-dde.yml` checks this repo out first and uses
   `./.github/actions/...`. Its `smoke-project-*` jobs still run the tagged
   `setup-dde`, because `project/action.yml` pins `setup-dde` by date tag.
