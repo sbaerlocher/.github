@@ -22,7 +22,7 @@ Consumers pin a date tag and bump it via Renovate. Two rules make that safe:
 
 ---
 
-## 2026-12-12
+## 2026-12-11
 
 ### ⚠ BREAKING
 
@@ -37,6 +37,12 @@ Consumers pin a date tag and bump it via Renovate. Two rules make that safe:
   only, not daily. Vulnerability alerts keep `schedule: at any time`.
   Migration: none; tick a dependency in the Dependency Dashboard for an urgent
   update.
+- **`ai-claude-review.yml`**: the review now requests changes only for
+  `[Bug]` findings. `[Nit]` and `[Pre-existing]` findings are still posted but
+  no longer block the approval, matching the severity levels in `REVIEW.md`.
+  Before, any finding requested changes. Migration: repos that relied on nits
+  blocking a merge need a human reviewer for that; nothing to change in the
+  caller.
 
 ### Added
 
@@ -47,17 +53,6 @@ Consumers pin a date tag and bump it via Renovate. Two rules make that safe:
   than `success` or `skipped`.
 - **`pull-request.yml`** (internal): `All Checks Passed` gate using both
   actions from the PR's checkout.
-
-## 2026-12-11
-
-### ⚠ BREAKING
-
-- **`ai-claude-review.yml`**: the review now requests changes only for
-  `[Bug]` findings. `[Nit]` and `[Pre-existing]` findings are still posted but
-  no longer block the approval, matching the severity levels in `REVIEW.md`.
-  Before, any finding requested changes. Migration: repos that relied on nits
-  blocking a merge need a human reviewer for that; nothing to change in the
-  caller.
 
 ### Changed
 
