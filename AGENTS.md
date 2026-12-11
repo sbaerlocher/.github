@@ -76,6 +76,7 @@ repo's own checkout:
 CodeQL's `actions/unpinned-tag` would flag every date-tag reference. The model
 pack in `.github/codeql/extensions/trusted-owner/` trusts the `sbaerlocher`
 owner for this repo's own scans; third-party actions are still checked.
+
 - `test-actions-dde.yml` checks this repo out first and uses
   `./.github/actions/...`. Its `smoke-project-*` jobs still run the tagged
   `setup-dde`, because `project/action.yml` pins `setup-dde` by date tag.
