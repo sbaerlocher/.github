@@ -76,6 +76,10 @@ repo's own checkout:
   `./.github/actions/...`. Its `smoke-project-*` jobs still run the tagged
   `setup-dde`, because `project/action.yml` pins `setup-dde` by date tag.
 
+CodeQL's `actions/unpinned-tag` would flag every date-tag reference. The model
+pack in `.github/codeql/extensions/trusted-owner/` trusts the `sbaerlocher`
+owner for this repo's own scans; third-party actions are still checked.
+
 ## Versioning and breaking changes
 
 `merge.yml` tags every push to `main` with the UTC date (`YYYY-MM-DD`). The

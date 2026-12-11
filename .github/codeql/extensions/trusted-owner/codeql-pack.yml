@@ -1,0 +1,11 @@
+# Model pack for this repo's own code scanning. Trusts the `sbaerlocher` owner
+# in `actions/unpinned-tag`: sibling actions and reusables are referenced by
+# date tag on purpose (AGENTS.md, "Action pinning"), so the query would flag
+# every Renovate tag bump. Third-party actions without a SHA are still flagged.
+name: sbaerlocher/actions-trusted-owner
+version: 0.0.0
+library: true
+extensionTargets:
+  codeql/actions-all: '*'
+dataExtensions:
+  - models/**/*.yml
