@@ -67,6 +67,12 @@
       "semanticCommitScope": "actions"
     },
     {
+      "description": "Tool versions that the github-actions manager reads from action inputs (depType `uses-with`, e.g. `tflint_version` for setup-tflint or `version` for setup-helm) are plain version strings. The rule above pins digests for the whole manager, but a digest cannot be written into such an input: Renovate logs `Digest is not updated` and the failed pin aborts the entire grouped GitHub Actions branch, so no action update gets a PR. Must come after the rule above, since packageRules merge last-wins.",
+      "matchManagers": ["github-actions"],
+      "matchDepTypes": ["uses-with"],
+      "pinDigests": false
+    },
+    {
       "description": "sbaerlocher/.github - date tags, no digest pinning, weekly rollout. merge.yml cuts a YYYY-MM-DD tag on every push to main, so a daily schedule opens one PR per workflow change in every consumer repo (26 tags in the 30 days to 2026-09-02). Batching the rollout to Monday keeps the rolling-release model while cutting consumer PR churn to roughly 4 per month. `groupSlug` is what carries the schedule, not `groupName`: Renovate derives the branch from `slugify(groupSlug ?? groupName)` and evaluates `schedule` per branch, and packageRules merge last-wins per key - so the `groupSlug: all-non-major` from the non-major rule above survives a bare `groupName` override here (a tag bump like 2026-08-31 -> 2026-09-04 is a minor under this rule's own regex versioning, so that rule does match). Without an explicit groupSlug the bump lands on `renovate/all-non-major` and this window either does nothing or defers every other non-major update with it. `minimumReleaseAge` is deliberately waived: the Monday window is itself the soak, and a 1-day gate would push any tag cut over the weekend past the window and on to the next Monday, an 8-day lag. An urgent workflow fix is still reachable on demand via the Dependency Dashboard checkbox.",
       "matchDepNames": ["sbaerlocher/.github"],
       "pinDigests": false,
