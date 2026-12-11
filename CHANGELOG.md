@@ -49,11 +49,17 @@ Consumers pin a date tag and bump it via Renovate. Two rules make that safe:
 ### Fixed
 
 - **`ai-claude-review.yml`**: after a rebase or force-push the follow-up no
-  longer diffs against an unreachable commit; it re-checks its findings
-  against the current diff and raises nothing new in that run.
+  longer diffs against an unreachable commit; it reviews the full current diff
+  for new bugs instead.
 - **`ai-claude-review.yml`**: approving resolves only the review threads the
   bot started, no longer threads opened by people, and pages past 100
   threads.
+
+### Security
+
+- **`ai-claude-review.yml`**: the review rules (`REVIEW.md`, `AGENTS.md`,
+  `CLAUDE.md`) are read from the base branch, not the PR checkout, so a PR
+  cannot change the severities or skip list it is judged by.
 
 ## 2026-12-03
 
