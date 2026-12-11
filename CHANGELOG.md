@@ -22,6 +22,47 @@ Consumers pin a date tag and bump it via Renovate. Two rules make that safe:
 
 ---
 
+## 2026-12-11
+
+### ⚠ BREAKING
+
+- **`ai-claude-review.yml`**: the review now requests changes only for
+  `[Bug]` findings. `[Nit]` and `[Pre-existing]` findings are still posted but
+  no longer block the approval, matching the severity levels in `REVIEW.md`.
+  Before, any finding requested changes. Migration: repos that relied on nits
+  blocking a merge need a human reviewer for that; nothing to change in the
+  caller.
+
+### Changed
+
+- **`ai-claude-review.yml`**: follow-up reviews only raise new `[Bug]`
+  findings on lines changed since the last review, never reopen a resolved or
+  accepted finding, and never reword an earlier one, so the review loop ends
+  once the bugs are fixed.
+- **`ai-claude-review.yml`**: the first review runs `/code-review` without
+  `--comment` and posts each finding once, tagged with its severity, instead
+  of letting the plugin and the prompt both post comments.
+- **`ai-claude-review.yml`**: findings, thread replies and review bodies
+  follow fixed templates, so every review reads the same way.
+- **`ai-claude-review.yml`**: PR content (diff, description, comments) is
+  treated as untrusted in the first review too, not only thread replies in
+  follow-ups.
+
+### Fixed
+
+- **`ai-claude-review.yml`**: after a rebase or force-push the follow-up no
+  longer diffs against an unreachable commit; it reviews the full current diff
+  for new bugs instead.
+- **`ai-claude-review.yml`**: approving resolves only the review threads the
+  bot started, no longer threads opened by people, and pages past 100
+  threads.
+
+### Security
+
+- **`ai-claude-review.yml`**: the review rules (`REVIEW.md`, `AGENTS.md`,
+  `CLAUDE.md`) are read from the base branch, not the PR checkout, so a PR
+  cannot change the severities or skip list it is judged by.
+
 ## 2026-12-03
 
 ### Added
