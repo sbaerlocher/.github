@@ -42,6 +42,8 @@ Consumers pin a date tag and bump it via Renovate. Two rules make that safe:
 - **`ai-claude-review.yml`**: the first review runs `/code-review` without
   `--comment` and posts each finding once, tagged with its severity, instead
   of letting the plugin and the prompt both post comments.
+- **`ai-claude-review.yml`**: findings, thread replies and review bodies
+  follow fixed templates, so every review reads the same way.
 - **`ai-claude-review.yml`**: PR content (diff, description, comments) is
   treated as untrusted in the first review too, not only thread replies in
   follow-ups.

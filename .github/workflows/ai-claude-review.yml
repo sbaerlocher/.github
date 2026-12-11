@@ -325,17 +325,56 @@ jobs:
             - At least one open `[Bug]`:
               ```
               gh pr review ${{ github.event.pull_request.number }} --request-changes \
-                --body "<one line per open [Bug]>"
+                --body "<review body, see Comment format>"
               ```
             - No open `[Bug]` (open `[Nit]` or `[Pre-existing]` findings are fine):
               ```
               gh pr review ${{ github.event.pull_request.number }} --approve \
-                --body "<'No blocking issues found.' plus one line per open non-blocking finding, if any>"
+                --body "<review body, see Comment format>"
               ```
 
             If the skip rules in `REVIEW.md` cover every file in the PR, and the PR
             does not touch `REVIEW.md`, `AGENTS.md` or `CLAUDE.md`, post no inline
             comments and approve with the body `Skipped per REVIEW.md: <rule>.`
+
+            ---
+
+            ## Comment format
+
+            Every comment you write uses exactly one of the templates below, nothing
+            else: no headings, no tables, no emojis, no free-form prose around them.
+            Keep each sentence short and concrete.
+
+            Inline finding (first mode, or a new `[Bug]` in a follow-up):
+            ```
+            **[Bug]** <the problem in one sentence>
+
+            <why it matters: the concrete input or state that goes wrong, at most two sentences>
+
+            **Fix:** <one sentence, or a suggestion block when it fixes the issue entirely>
+            ```
+
+            Reply in a finding's thread (follow-up step 3), one line:
+            ```
+            **Resolved:** <what changed, one sentence>
+            **Accepted:** <the author's reason you accept, one sentence>
+            **Not blocking:** <one sentence>
+            **Still open:** <what is missing, or why the author's reason does not hold, one sentence>
+            **Reopened:** regression in <short sha>, <one sentence>
+            ```
+
+            Review body (`gh pr review --body`), a status line plus bullet lists;
+            leave out a list that would be empty:
+            ```
+            <Approved: no blocking issues. | Changes requested: N blocking issue(s).>
+
+            Blocking:
+            - `<path>:<line>` <one sentence>
+
+            Non-blocking:
+            - `<path>:<line>` [Nit] <one sentence>
+            - `<path>` [Pre-existing] <one sentence>
+            ```
 
             ---
 
