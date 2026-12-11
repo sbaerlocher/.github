@@ -205,7 +205,8 @@ jobs:
       # from the PR under review, or a PR could rewrite them and approve
       # itself. Copy the base branch's versions into a fixed directory the
       # prompt reads instead of the checkout's. Removed first, so a PR cannot
-      # pre-seed it. A file missing on the base branch stays missing.
+      # pre-seed it. Only a 404 means "not on the base branch"; any other API
+      # failure aborts, so the review never runs without its rules.
       - name: Fetch review rules from the base branch
         env:
           GH_TOKEN: ${{ github.token }}
@@ -215,12 +216,18 @@ jobs:
           set -euo pipefail
           rm -rf .review-rules
           mkdir .review-rules
+          err="$RUNNER_TEMP/review-rules.err"
           for f in REVIEW.md AGENTS.md CLAUDE.md; do
             if gh api -X GET "repos/$REPO/contents/$f" -f "ref=$BASE_SHA" \
-                -H 'Accept: application/vnd.github.raw' > ".review-rules/$f" 2>/dev/null; then
+                -H 'Accept: application/vnd.github.raw' > ".review-rules/$f" 2>"$err"; then
               echo "Loaded $f from $BASE_SHA"
-            else
+            elif grep -q 'HTTP 404' "$err"; then
               rm -f ".review-rules/$f"
+              echo "$f not on the base branch"
+            else
+              cat "$err" >&2
+              echo "::error::Could not fetch $f from the base branch."
+              exit 1
             fi
           done
 
