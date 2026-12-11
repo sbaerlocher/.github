@@ -89,21 +89,43 @@ A workflow-level `paths` / `paths-ignore` under `on.pull_request` skips the
 whole workflow on a match. If that workflow provides a required check, the
 check never reports and the PR stays `BLOCKED`.
 
-To save CI on docs-only PRs, filter at job level:
+Every repo has exactly one required check, `All Checks Passed`, an inline job
+in the caller's PR workflow. A job from a reusable would report as
+`<caller job> / <job>`, so the name would differ per repo. The ruleset pins the
+context with `integration_id: 15368` (GitHub Actions).
 
-1. A `changes` job diffs base against head (`git diff --name-only`) and outputs
-   `code=true|false`. It needs the base commit: use `fetch-depth: 0` or fetch
-   the base SHA. Any diff error yields `code=true`.
-2. Expensive jobs run with `if: needs.changes.outputs.code == 'true'`.
-3. One aggregating `status` job (`All Checks Passed`) is the only required
-   check. It needs `changes` and every gated job, runs with
-   `if: ${{ !cancelled() }}`, and passes only if `changes` is `success` and no
-   other needed job is `failure` or `cancelled`. `skipped` passes for gated
-   jobs, never for `changes`: a dead `changes` job would otherwise turn the run
-   green with nothing tested.
+```yaml
+all-checks:
+  name: All Checks Passed
+  if: always()
+  needs: [ci, plan] # every job except the Claude review; omit if none
+  runs-on: ubuntu-latest
+  timeout-minutes: 15
+  steps:
+    - uses: actions/checkout@<sha> # v7.0.1
+      with: { fetch-depth: 0, persist-credentials: false }
+    - if: always()
+      uses: sbaerlocher/.github/.github/actions/secret-scan@<date>
+    - if: always()
+      uses: sbaerlocher/.github/.github/actions/needs-gate@<date>
+      with:
+        needs: ${{ toJSON(needs) }}
+```
 
-Jobs that should run on docs-only PRs too (e.g. the Claude review) do not
-depend on `changes`.
+- `secret-scan` runs Gitleaks, TruffleHog and the key-pattern greps as steps,
+  so no separate secret-scan job is needed.
+- `needs-gate` fails when any needed job ended other than `success` or
+  `skipped`. A job skipped by its own `if:` passes. A job skipped because its
+  dependency failed passes too, but that dependency fails the gate, so every
+  job except the Claude review must be in `needs`.
+- `if: always()` on the job and both action steps lets the gate report, and
+  fail, when a needed job failed or the run was cancelled. With the default
+  step condition a cancelled run would skip every step and report green.
+- The Claude review stays out of `needs`: its approval is the review itself.
+
+To save CI on docs-only PRs, filter inside the expensive job: a first step
+diffs base against head (`git diff --name-only`) and ends the job early. A
+separate `changes` job costs a billed minute on every run.
 
 `test-*.yml` self-tests keep their workflow-level `paths:` and are never
 required checks.

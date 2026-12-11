@@ -2,7 +2,7 @@
   "$schema": "https://docs.renovatebot.com/renovate-schema.json",
   "description": "Base Renovate configuration for sbaerlocher repositories",
   "extends": ["config:best-practices", ":dependencyDashboard", ":semanticCommitTypeAll(chore)"],
-  "schedule": ["before 6am"],
+  "schedule": ["before 6am on monday"],
   "timezone": "Europe/Zurich",
   "labels": ["dependencies"],
   "assigneesFromCodeOwners": true,

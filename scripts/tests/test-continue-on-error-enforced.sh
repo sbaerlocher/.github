@@ -67,7 +67,8 @@ import pathlib, sys, yaml
 # separate change per file.
 KNOWN = {
     "ci-go.yml::test-and-lint::Upload coverage to Codecov",
-    "ci-go.yml::security-scan::Upload SARIF file",
+    "ci-go.yml::security-scan::Upload gosec SARIF",
+    "ci-go.yml::security-scan::Upload Trivy SARIF",
     "ci-js.yml::security-scan::Cache dependencies",
     "ci-js.yml::security-scan::Upload SARIF file",
     "ci-terraform.yml::validation::Upload Trivy Results (Artifact)",

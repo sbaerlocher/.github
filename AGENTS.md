@@ -64,7 +64,7 @@ Sibling actions of this repo are referenced by full path and date tag
 reusables and other actions. `uses: ./...` resolves against the caller's
 workspace, not this repo
 ([actions/runner#2185](https://github.com/actions/runner/issues/2185)).
-Two `./` forms are intended, both in internal workflows that run on this
+Three `./` forms are intended, all in internal workflows that run on this
 repo's own checkout:
 
 - `pull-request.yml` and `weekly-security.yml` call this repo's reusables via
@@ -72,6 +72,9 @@ repo's own checkout:
   Keep them local; a date tag or SHA would test the released version.
   Exception: `pull-request-review.yml` pins `ai-claude-review.yml` by date
   tag, so a PR cannot rewrite the reviewer whose approval gates its merge.
+- The `All Checks Passed` job in `pull-request.yml` uses
+  `./.github/actions/secret-scan` and `./.github/actions/needs-gate` after its
+  checkout, so a PR changing those actions is gated by its own copy.
 - `test-actions-dde.yml` checks this repo out first and uses
   `./.github/actions/...`. Its `smoke-project-*` jobs still run the tagged
   `setup-dde`, because `project/action.yml` pins `setup-dde` by date tag.
@@ -101,9 +104,10 @@ whose title is not a Conventional Commits subject with a known type.
 
 A workflow that provides a required status check carries no workflow-level
 `paths` / `paths-ignore`: a skipped workflow never reports, and the PR stays
-`BLOCKED`. Filter at job level instead, with a `changes` job and one
-aggregating `status` job as the only required check. Pattern and fail-open
-rules: [docs/workflow-conventions.md](./docs/workflow-conventions.md#required-checks-and-path-filters).
+`BLOCKED`. The only required check in every repo is the inline
+`All Checks Passed` job built from the `secret-scan` and `needs-gate` actions;
+filter inside a job, not per workflow. Pattern and rules:
+[docs/workflow-conventions.md](./docs/workflow-conventions.md#required-checks-and-path-filters).
 
 ## Platform constraints
 

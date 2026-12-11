@@ -1,0 +1,35 @@
+---
+name: 'Needs Gate'
+description: |
+  Fail when any job in the caller's `needs` ended in anything other than
+  `success` or `skipped`. Evaluates the whole `needs` context, so the caller
+  keeps no per-job list: add a job to `needs:` and it is gated. Used by the
+  inline `All Checks Passed` job, the single required check in every repo.
+author: 'sbaerlocher'
+
+inputs:
+  needs:
+    description: 'The caller job''s needs context as JSON, i.e. toJSON(needs) in an expression'
+    required: true
+
+runs:
+  using: composite
+  steps:
+    - name: Evaluate needs
+      shell: bash
+      env:
+        NEEDS_JSON: ${{ inputs.needs }}
+      run: |
+        set -euo pipefail
+        # `skipped` passes: a job skipped by its own `if:` (path filter,
+        # Renovate) is fine. A job skipped because its dependency failed shows
+        # up as `skipped` too, but that dependency is in `needs` with
+        # `failure`, as long as every gating job is listed.
+        failed=$(jq -r 'to_entries[]
+          | select(.value.result != "success" and .value.result != "skipped")
+          | "\(.key): \(.value.result)"' <<<"$NEEDS_JSON")
+        if [ -n "$failed" ]; then
+          while IFS= read -r line; do echo "::error::$line"; done <<<"$failed"
+          exit 1
+        fi
+        echo "All needed jobs passed or were skipped: $(jq -r 'keys | join(", ")' <<<"$NEEDS_JSON")"
