@@ -22,6 +22,20 @@ Consumers pin a date tag and bump it via Renovate. Two rules make that safe:
 
 ---
 
+## 2026-12-13
+
+### ⚠ BREAKING
+
+- **`ci-js.yml`, `e2e-dde.yml`**: pnpm setup now reads `packageManager` from
+  the configured package directory. Migration: add `packageManager` to the
+  `package.json` in `working-directory` or `playwright-directory`.
+
+### Fixed
+
+- **`ci-js.yml`, `e2e-dde.yml`**: read pnpm's `packageManager` from the package
+  directory input, so pnpm setup works when `package.json` is outside the repo
+  root.
+
 ## 2026-12-11
 
 ### ⚠ BREAKING
