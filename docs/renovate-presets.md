@@ -109,3 +109,7 @@ Dashboard.
 
 JS framework group rules (Svelte, Vue, React, …) need explicit
 `matchPackageNames` entries, otherwise major updates are not captured.
+
+The Node.js rules in `renovate-js.json` match both the `nvm` and the `npm`
+manager: `.nvmrc` comes from `nvm`, `engines.node` from `npm`, and only both
+together keep them in one PR.

@@ -7,8 +7,8 @@
   },
   "packageRules": [
     {
-      "description": "Node.js version updates - higher stability. Grouping, release age and priority apply to every update type; only the automerge decision is split out below.",
-      "matchManagers": ["nvm"],
+      "description": "Node.js version updates - higher stability. Grouping, release age and priority apply to every update type; only the automerge decision is split out below. Matches npm as well as nvm so `engines.node` in package.json (npm depType engines) moves in the same PR as `.nvmrc`; without npm here, engines.node fell through to the base all-non-major group with 3 days release age and ran ahead of .nvmrc, so CI tested below the declared minimum.",
+      "matchManagers": ["nvm", "npm"],
       "matchPackageNames": ["node"],
       "groupName": "Node.js",
       "semanticCommitScope": "node",
@@ -18,7 +18,7 @@
     },
     {
       "description": "Node.js major - manual merge. Restates the inherited base major gate rather than adding a new one; kept explicit because the reason is Node-specific: a runtime major (22 -> 24) can break the CI runners and the Wrangler runtime. Patch/minor (22.0.1 -> 22.0.2) fall through to the base non-major automerge rule, so Renovate self-merges them via the ruleset bypass and they never need an approval.",
-      "matchManagers": ["nvm"],
+      "matchManagers": ["nvm", "npm"],
       "matchPackageNames": ["node"],
       "matchUpdateTypes": ["major"],
       "automerge": false
