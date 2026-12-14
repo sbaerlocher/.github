@@ -22,6 +22,16 @@ Consumers pin a date tag and bump it via Renovate. Two rules make that safe:
 
 ---
 
+## 2026-12-14
+
+### Fixed
+
+- **`renovate-js.json`**: `engines.node` in `package.json` now moves in the
+  `Node.js` PR together with `.nvmrc`, waits 14 instead of 3 days and needs a
+  manual merge on a major. Before, the Node.js rules matched only the `nvm`
+  manager, so `engines.node` went through `all non-major dependencies` and ran
+  ahead of `.nvmrc` (seen in `sbaerlo.ch`).
+
 ## 2026-12-13
 
 ### ⚠ BREAKING
