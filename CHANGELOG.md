@@ -35,6 +35,10 @@ Consumers pin a date tag and bump it via Renovate. Two rules make that safe:
   (adds `BlueOak-1.0.0`, `BSD-2-Clause-Views` and `LGPL-2.1+`). The job scans
   the whole PR diff, so JS lockfiles in a Go repo no longer fail it on
   licenses the JS pipeline accepts.
+- **`e2e-dde.yml`, `e2e-docker.yml`**: set up pnpm and Bun before Node.js, so
+  `setup-node` can find the package manager for its `cache` input. With
+  `package-manager: pnpm` the job no longer fails with
+  `Unable to locate executable file: pnpm`.
 
 ## 2026-12-13
 
