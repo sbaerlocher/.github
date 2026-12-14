@@ -31,6 +31,10 @@ Consumers pin a date tag and bump it via Renovate. Two rules make that safe:
   manual merge on a major. Before, the Node.js rules matched only the `nvm`
   manager, so `engines.node` went through `all non-major dependencies` and ran
   ahead of `.nvmrc` (seen in `sbaerlo.ch`).
+- **`ci-go.yml`**: Dependency Review allows the same licenses as `ci-js.yml`
+  (adds `BlueOak-1.0.0`, `BSD-2-Clause-Views` and `LGPL-2.1+`). The job scans
+  the whole PR diff, so JS lockfiles in a Go repo no longer fail it on
+  licenses the JS pipeline accepts.
 
 ## 2026-12-13
 
