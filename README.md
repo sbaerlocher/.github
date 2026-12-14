@@ -168,12 +168,12 @@ Reference an action from a consumer repository (Renovate keeps the date
 tag up to date):
 
 ```yaml
-- uses: sbaerlocher/.github/.github/actions/project@2026-04-30
+- uses: sbaerlocher/.github/.github/actions/project@<TAG>
   with:
     wait-url: https://myproject.test/healthz
 
 - if: always()
-  uses: sbaerlocher/.github/.github/actions/project@2026-04-30
+  uses: sbaerlocher/.github/.github/actions/project@<TAG>
   with:
     command: down
 ```

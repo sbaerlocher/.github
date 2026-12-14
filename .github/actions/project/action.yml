@@ -64,17 +64,39 @@ outputs:
 runs:
   using: 'composite'
   steps:
-    # Validate `command` before anything with side effects (downloading the
-    # dde binary, running system:install, ...). An empty command is almost
-    # always a typo or a forgotten with-block — fail fast with no I/O.
+    # Validate every input that can be checked without I/O before anything
+    # with side effects (downloading the dde binary, system:install, image
+    # pulls, ...). A typo here otherwise costs minutes of host provisioning
+    # before the same check fails further down.
     - name: Validate inputs
       shell: bash
       env:
         COMMAND: ${{ inputs.command }}
+        WD: ${{ inputs.working-directory }}
+        WAIT_URL: ${{ inputs.wait-url }}
+        TIMEOUT: ${{ inputs.wait-timeout }}
       run: |
         set -euo pipefail
         if [ -z "$COMMAND" ]; then
           echo "::error::'command' input must not be empty."
+          exit 1
+        fi
+        # dde subcommands are lowercase words joined by ':' (db:snapshot:create).
+        if ! [[ "$COMMAND" =~ ^[a-z0-9:_-]+$ ]]; then
+          echo "::error::'command' must match ^[a-z0-9:_-]+\$ (got: '$COMMAND'). Pass the subcommand only, e.g. 'up' or 'db:export'."
+          exit 1
+        fi
+        if [ ! -d "$WD" ]; then
+          echo "::error::working-directory '$WD' does not exist."
+          exit 1
+        fi
+        if [ ! -f "$WD/.dde/config.yml" ]; then
+          echo "::error::No .dde/config.yml found in '$WD'. Set 'working-directory' to the project root."
+          exit 1
+        fi
+        # wait-timeout is only read when the Wait for URL step runs.
+        if [ "$COMMAND" = "up" ] && [ -n "$WAIT_URL" ] && ! [[ "$TIMEOUT" =~ ^[1-9][0-9]*$ ]]; then
+          echo "::error::wait-timeout must be a positive integer (got: '$TIMEOUT')"
           exit 1
         fi
 
@@ -86,7 +108,7 @@ runs:
     # rolling-release tags via the github-actions manager.
     #
     # `system-install` is only meaningful before `project:up`; for any other
-    # command (down/restart/update/...), force it to 'false' so we don't
+    # command (down/stop/update/...), force it to 'false' so we don't
     # re-provision the host on every lifecycle step.
     - name: Setup dde
       id: setup
@@ -104,9 +126,8 @@ runs:
     # probe exceeds the timeout and fails project:up before the stack
     # starts. Pre-pull all pinned images so the probe only ever runs
     # already-present ones. Best-effort by design: every failure path
-    # exits 0 — a missing directory or compose file is re-checked with a
-    # friendly ::error:: in the next step, and a pull failure surfaces
-    # with proper context during project:up.
+    # exits 0 — a missing compose file is not an error here, and a pull
+    # failure surfaces with proper context during project:up.
     - name: Pre-pull compose images
       if: inputs.command == 'up' && inputs.pre-pull-images == 'true'
       shell: bash
@@ -118,26 +139,15 @@ runs:
         docker compose config --quiet >/dev/null 2>&1 || exit 0
         docker compose --profile '*' pull --ignore-buildable --quiet || true
 
-    # cd is done inside the script (not via working-directory:) so that a
-    # missing/typo'd working-directory produces our friendly ::error::
-    # instead of the runner's generic ENOENT before the script runs.
+    # working-directory and .dde/config.yml were checked in Validate inputs.
     - name: Run dde project command
       shell: bash
+      working-directory: ${{ inputs.working-directory }}
       env:
         BINARY: ${{ steps.setup.outputs.binary-path }}
-        WD: ${{ inputs.working-directory }}
         COMMAND: ${{ inputs.command }}
       run: |
         set -euo pipefail
-        if [ ! -d "$WD" ]; then
-          echo "::error::working-directory '$WD' does not exist."
-          exit 1
-        fi
-        cd "$WD"
-        if [ ! -f .dde/config.yml ]; then
-          echo "::error::No .dde/config.yml found in $(pwd). Set 'working-directory' to the project root."
-          exit 1
-        fi
         "$BINARY" "project:$COMMAND"
 
     # wait-url polling only makes sense after `up` brought services online.
@@ -153,11 +163,8 @@ runs:
         # `-e` is intentionally omitted: the loop below tolerates curl
         # failures (DNS, TCP refused, timeout) and exits explicitly when the
         # deadline is reached or a 2xx/3xx is observed.
+        # wait-timeout was validated in Validate inputs.
         set -uo pipefail
-        if ! [[ "$TIMEOUT" =~ ^[0-9]+$ ]] || [ "$TIMEOUT" -le 0 ]; then
-          echo "::error::wait-timeout must be a positive integer (got: '$TIMEOUT')"
-          exit 1
-        fi
         deadline=$(( $(date +%s) + TIMEOUT ))
         echo "Polling $URL until 2xx/3xx (timeout: ${TIMEOUT}s, ignoring TLS errors)"
         attempt=0

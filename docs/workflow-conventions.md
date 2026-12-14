@@ -140,13 +140,20 @@ per step. Wrapping the whole call in `sudo` leaves `~/.dde/data/` root-owned
 and breaks the following unprivileged `dde project:*` calls.
 
 `project` wraps `setup-dde` plus one `dde project:<command>` (default `up`).
-`system-install` and `wait-url` apply only to `up` and are ignored otherwise,
-so callers pass them unconditionally.
+`system-install`, `pre-pull-images` and `wait-url` apply only to `up` and are
+ignored otherwise, so callers pass them unconditionally. Its `Validate inputs`
+step checks every input that needs no download (command format,
+`working-directory`, `.dde/config.yml`, `wait-timeout`) before `setup-dde`
+runs.
 
 Composite actions have no `post:` hook. Cleanup is an explicit `if: always()`
 step in the consumer, usually `project` with `command: down`.
 
 `test-actions-dde.yml` covers `setup-dde` directly in its `smoke-setup-dde`
-matrix. Its `smoke-project-*` jobs use the tagged `setup-dde` via the full
-path, so a `setup-dde` change is validated through `project` only after the
-next date tag.
+matrix. Its `smoke-project-*` fail-fast jobs assert that dde is not on `PATH`,
+proving the validation ran before `setup-dde`. `smoke-project-nested-setup`
+passes validation and reaches the tagged `setup-dde` via the full path, so a
+`setup-dde` change is validated through `project` only after the next date
+tag. The Playwright half of `e2e-dde.yml` has no runtime self-test;
+`scripts/tests/test-e2e-dde-contract.sh` checks its setup order and
+package-manager branches statically.

@@ -26,6 +26,16 @@ Consumers pin a date tag and bump it via Renovate. Two rules make that safe:
 
 ### Fixed
 
+- **`e2e-dde.yml`**: `setup-node` no longer gets `cache: bun`, which it does
+  not support. Dependencies are cached through `actions/cache` for all four
+  package managers, as in `ci-js.yml`. An unknown `package-manager` now fails
+  the job instead of skipping install and tests with exit code 0.
+  `playwright-browsers` accepts a space-separated list (`chromium firefox`) and
+  `test-command` may carry arguments, as in `e2e-docker.yml`.
+- **`project`**: `Validate inputs` checks `working-directory`,
+  `.dde/config.yml`, the `command` format (`^[a-z0-9:_-]+$`) and, for `up` with
+  `wait-url`, `wait-timeout` before dde is downloaded. A typo now fails in
+  seconds instead of after host provisioning and image pulls.
 - **`renovate-js.json`**: `engines.node` in `package.json` now moves in the
   `Node.js` PR together with `.nvmrc`, waits 14 instead of 3 days and needs a
   manual merge on a major. Before, the Node.js rules matched only the `nvm`

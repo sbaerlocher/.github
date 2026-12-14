@@ -60,8 +60,8 @@ on:
         required: false
         default: 'test:e2e'
         description: |
-          Package-manager script name to run for Playwright tests.
-          Ignored when `test-command-override` is set — that bypasses the
+          Package-manager script name to run for Playwright tests, optionally
+          followed by arguments (word-split, no shell quoting). Ignored when `test-command-override` is set — that bypasses the
           PM wrapper and runs arbitrary bash instead.
       test-command-override:
         type: string
@@ -77,7 +77,7 @@ on:
         type: string
         required: false
         default: 'chromium'
-        description: 'Playwright browsers (chromium, firefox, webkit, all)'
+        description: 'Space-separated Playwright browsers (chromium, firefox, webkit) or "all"'
 
       # E2E lifecycle hooks
       compose-profiles:
@@ -202,7 +202,10 @@ jobs:
         run: dde project:status
 
       # ----- Playwright -----
-      # setup-node's `cache:` calls the package manager, so it must already be installed.
+      # pnpm and Bun come first: the cache-dir step below calls the package
+      # manager. setup-node's own `cache:` is not used because it does not
+      # support bun; dependencies are cached through actions/cache instead,
+      # the same way ci-js.yml does it.
       - name: Setup pnpm
         if: inputs.package-manager == 'pnpm'
         uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
@@ -217,8 +220,31 @@ jobs:
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: ${{ inputs.node-version }}
-          cache: ${{ inputs.package-manager }}
-          cache-dependency-path: ${{ inputs.playwright-directory }}/${{ inputs.package-manager == 'pnpm' && 'pnpm-lock.yaml' || inputs.package-manager == 'yarn' && 'yarn.lock' || inputs.package-manager == 'bun' && 'bun.lock' || 'package-lock.json' }}
+
+      - name: Get cache directory
+        id: cache-dir
+        working-directory: ${{ inputs.playwright-directory }}
+        env:
+          PM: ${{ inputs.package-manager }}
+        run: |
+          case "$PM" in
+            pnpm) echo "dir=$(pnpm store path)" >> "$GITHUB_OUTPUT" ;;
+            bun) echo "dir=$HOME/.bun/install/cache" >> "$GITHUB_OUTPUT" ;;
+            yarn) echo "dir=$(yarn cache dir)" >> "$GITHUB_OUTPUT" ;;
+            npm) echo "dir=$(npm config get cache)" >> "$GITHUB_OUTPUT" ;;
+            *)
+              echo "::error::Unsupported package-manager: $PM (expected npm, pnpm, yarn or bun)"
+              exit 1
+              ;;
+          esac
+
+      - name: Cache dependencies
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ steps.cache-dir.outputs.dir }}
+          key: ${{ runner.os }}-e2e-${{ inputs.package-manager }}-${{ hashFiles('**/pnpm-lock.yaml', '**/package-lock.json', '**/yarn.lock', '**/bun.lock', '**/bun.lockb') }}
+          restore-keys: |
+            ${{ runner.os }}-e2e-${{ inputs.package-manager }}-
 
       - name: Install dependencies
         working-directory: ${{ inputs.playwright-directory }}
@@ -230,6 +256,10 @@ jobs:
             bun) bun install --frozen-lockfile ;;
             yarn) yarn install --frozen-lockfile ;;
             npm) npm ci ;;
+            *)
+              echo "::error::Unsupported package-manager: $PM (expected npm, pnpm, yarn or bun)"
+              exit 1
+              ;;
           esac
 
       - name: Install Playwright browsers
@@ -237,11 +267,11 @@ jobs:
         env:
           BROWSERS: ${{ inputs.playwright-browsers }}
         run: |
-          if [ "$BROWSERS" = "all" ]; then
-            npx playwright install --with-deps
-          else
-            npx playwright install --with-deps "$BROWSERS"
-          fi
+          # shellcheck disable=SC2086 # browser list must word-split
+          case "$BROWSERS" in
+            all) npx playwright install --with-deps ;;
+            *) npx playwright install --with-deps $BROWSERS ;;
+          esac
 
       # Optional pre-test hook for project-specific setup (DB reset,
       # health-check waits, fixture seeding). Runs in the project
@@ -271,6 +301,9 @@ jobs:
           TEST_COMMAND_OVERRIDE: ${{ inputs.test-command-override }}
         run: bash -c "$TEST_COMMAND_OVERRIDE"
 
+      # TEST_CMD stays unquoted: it may carry arguments after the script name
+      # and must word-split. As in e2e-docker.yml, quoted arguments inside the
+      # value are not honoured.
       - name: Run Playwright tests
         if: inputs.test-command-override == ''
         working-directory: ${{ inputs.playwright-directory }}
@@ -278,11 +311,16 @@ jobs:
           PM: ${{ inputs.package-manager }}
           TEST_CMD: ${{ inputs.test-command }}
         run: |
+          # shellcheck disable=SC2086 # test-command may carry arguments
           case "$PM" in
-            pnpm) pnpm "$TEST_CMD" ;;
-            bun) bun run "$TEST_CMD" ;;
-            yarn) yarn "$TEST_CMD" ;;
-            npm) npm run "$TEST_CMD" ;;
+            pnpm) pnpm $TEST_CMD ;;
+            bun) bun run $TEST_CMD ;;
+            yarn) yarn $TEST_CMD ;;
+            npm) npm run $TEST_CMD ;;
+            *)
+              echo "::error::Unsupported package-manager: $PM (expected npm, pnpm, yarn or bun)"
+              exit 1
+              ;;
           esac
 
       # ----- Failure diagnostics & teardown -----

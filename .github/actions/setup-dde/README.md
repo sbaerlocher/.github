@@ -13,23 +13,23 @@ Pick the most recent date tag from
 ### Minimal — install the binary
 
 ```yaml
-- uses: sbaerlocher/.github/.github/actions/setup-dde@2026-04-28
+- uses: sbaerlocher/.github/.github/actions/setup-dde@<TAG>
 - run: dde --version
 ```
 
 ### Pin a specific dde version
 
 ```yaml
-- uses: sbaerlocher/.github/.github/actions/setup-dde@2026-04-28
+- uses: sbaerlocher/.github/.github/actions/setup-dde@<TAG>
   with:
-    version: v2.0.0-alpha.5
+    version: v2.1.0
 ```
 
 ### Full setup for E2E tests
 
 ```yaml
-- uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
-- uses: sbaerlocher/.github/.github/actions/setup-dde@2026-04-28
+- uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+- uses: sbaerlocher/.github/.github/actions/setup-dde@<TAG>
   with:
     system-install: 'true'
 - run: |
@@ -47,7 +47,7 @@ other `dde project:<command>`), use the sibling
 
 | Input            | Default        | Description                                                          |
 | ---------------- | -------------- | -------------------------------------------------------------------- |
-| `version`        | `latest`       | Tag to install (`v2.0.0-alpha.5`, `2.0.0-alpha.5`, or `latest`).     |
+| `version`        | `latest`       | Tag to install (`v2.1.0`, `2.1.0`, or `latest`).                     |
 | `install-mkcert` | `true`         | Install `mkcert` (and `libnss3-tools` on Linux) for local TLS certs. |
 | `system-install` | `false`        | Run `dde system:install` (required for `dde project:up`).            |
 | `github-token`   | `github.token` | Token for the GitHub API call that resolves `latest`.                |
@@ -59,20 +59,25 @@ unauthenticated rate limits.
 
 ## Outputs
 
-| Output        | Description                                              |
-| ------------- | -------------------------------------------------------- |
-| `version`     | Resolved tag that was installed (e.g. `v2.0.0-alpha.5`). |
-| `binary-path` | Absolute path to the installed `dde` binary.             |
+| Output        | Description                                      |
+| ------------- | ------------------------------------------------ |
+| `version`     | Resolved tag that was installed (e.g. `v2.1.0`). |
+| `binary-path` | Absolute path to the installed `dde` binary.     |
 
 ## Supported runners
 
-| Runner             | Status                                                       |
-| ------------------ | ------------------------------------------------------------ |
-| `ubuntu-latest`    | Supported (`linux-amd64`).                                   |
-| `ubuntu-24.04-arm` | Supported (`linux-arm64`).                                   |
-| `macos-latest`     | Supported (`darwin-arm64`). `mkcert` installed via Homebrew. |
-| `macos-13`         | Supported (`darwin-amd64`).                                  |
-| `windows-*`        | Not supported — dde does not ship a Windows binary.          |
+| Runner             | Status                                                          |
+| ------------------ | --------------------------------------------------------------- |
+| `ubuntu-latest`    | Supported (`linux-amd64`).                                      |
+| `ubuntu-24.04-arm` | Supported (`linux-arm64`).                                      |
+| `macos-latest`     | Binary and `mkcert` only (`darwin-arm64`, mkcert via Homebrew). |
+| Intel macOS        | Binary and `mkcert` only (`darwin-amd64`).                      |
+| `windows-*`        | Not supported — dde does not ship a Windows binary.             |
+
+`system-install: 'true'` and every `dde project:*` call need Docker.
+GitHub-hosted macOS runners ship without Docker, so on macOS the action is
+only useful for commands that do not start containers. Run E2E jobs on a
+Linux runner with Docker.
 
 ## Notes on `mkcert`
 
@@ -97,11 +102,26 @@ the individual steps that need root. Wrapping the whole call in `sudo`
 would leave dde's state files (`~/.dde/data/...`) root-owned and break
 the subsequent unprivileged `dde project:*` calls.
 
+On Linux the action prepares two things before `dde system:install`:
+
+- It creates `/etc/systemd/resolved.conf.d` with mode `0777` and installs the
+  polkit rule `/etc/polkit-1/rules.d/49-dde-systemd-resolved.rules`, which lets
+  the runner user restart `systemd-resolved`. dde does not escalate for these
+  two steps yet.
+- It creates the NSS database `~/.pki/nssdb` (installing `libnss3-tools` if
+  `certutil` is missing), so `mkcert -install` adds the CA there and Chromium
+  trusts dde certificates. A missing CA afterwards is reported as a warning.
+
+Both changes persist on the host. That is harmless on ephemeral GitHub-hosted
+runners; on a shared self-hosted runner, decide whether the open drop-in
+directory and the polkit rule are acceptable before enabling
+`system-install`.
+
 `DDE_CONFIG_DIR` / `DDE_DATA_DIR` propagate naturally, so the caller
 can isolate dde state into a temp directory:
 
 ```yaml
-- uses: sbaerlocher/.github/.github/actions/setup-dde@2026-04-28
+- uses: sbaerlocher/.github/.github/actions/setup-dde@<TAG>
   with:
     system-install: 'true'
   env:
