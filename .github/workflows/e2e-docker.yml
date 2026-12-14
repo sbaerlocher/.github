@@ -134,7 +134,7 @@ jobs:
         with:
           node-version: ${{ inputs.node-version }}
           cache: ${{ inputs.package-manager }}
-          cache-dependency-path: ${{ inputs.playwright-directory }}/package-lock.json
+          cache-dependency-path: ${{ inputs.playwright-directory }}/${{ inputs.package-manager == 'pnpm' && 'pnpm-lock.yaml' || inputs.package-manager == 'yarn' && 'yarn.lock' || inputs.package-manager == 'bun' && 'bun.lock' || 'package-lock.json' }}
 
       # Install Playwright dependencies
       - name: Install dependencies
