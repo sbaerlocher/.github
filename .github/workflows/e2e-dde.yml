@@ -186,6 +186,19 @@ jobs:
         with:
           persist-credentials: false
 
+      # Fail on a typo before dde provisions the host and pulls images.
+      - name: Validate package-manager
+        env:
+          PM: ${{ inputs.package-manager }}
+        run: |
+          case "$PM" in
+            npm|pnpm|yarn|bun) ;;
+            *)
+              echo "::error::Unsupported package-manager: $PM (expected npm, pnpm, yarn or bun)"
+              exit 1
+              ;;
+          esac
+
       - name: Bring dde project up
         id: dde
         uses: sbaerlocher/.github/.github/actions/project@2026-12-14
@@ -221,6 +234,9 @@ jobs:
         with:
           node-version: ${{ inputs.node-version }}
 
+      # The key hashes only the lockfiles in playwright-directory: by now the
+      # dde containers may have written root-owned files into the checkout,
+      # which a workspace-wide hashFiles('**/...') would have to walk.
       - name: Get cache directory
         id: cache-dir
         working-directory: ${{ inputs.playwright-directory }}
@@ -228,21 +244,30 @@ jobs:
           PM: ${{ inputs.package-manager }}
         run: |
           case "$PM" in
-            pnpm) echo "dir=$(pnpm store path)" >> "$GITHUB_OUTPUT" ;;
-            bun) echo "dir=$HOME/.bun/install/cache" >> "$GITHUB_OUTPUT" ;;
-            yarn) echo "dir=$(yarn cache dir)" >> "$GITHUB_OUTPUT" ;;
-            npm) echo "dir=$(npm config get cache)" >> "$GITHUB_OUTPUT" ;;
+            pnpm) dir=$(pnpm store path) ;;
+            bun) dir="$HOME/.bun/install/cache" ;;
+            yarn) dir=$(yarn cache dir 2>/dev/null || yarn config get cacheFolder) ;; # classic, then Berry
+            npm) dir=$(npm config get cache) ;;
             *)
               echo "::error::Unsupported package-manager: $PM (expected npm, pnpm, yarn or bun)"
               exit 1
               ;;
           esac
+          if [ -z "$dir" ]; then
+            echo "::error::Could not determine the $PM cache directory"
+            exit 1
+          fi
+          hash=$(cat pnpm-lock.yaml package-lock.json yarn.lock bun.lock bun.lockb 2>/dev/null | sha256sum | cut -d' ' -f1)
+          {
+            echo "dir=$dir"
+            echo "hash=$hash"
+          } >> "$GITHUB_OUTPUT"
 
       - name: Cache dependencies
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ${{ steps.cache-dir.outputs.dir }}
-          key: ${{ runner.os }}-e2e-${{ inputs.package-manager }}-${{ hashFiles('**/pnpm-lock.yaml', '**/package-lock.json', '**/yarn.lock', '**/bun.lock', '**/bun.lockb') }}
+          key: ${{ runner.os }}-e2e-${{ inputs.package-manager }}-${{ steps.cache-dir.outputs.hash }}
           restore-keys: |
             ${{ runner.os }}-e2e-${{ inputs.package-manager }}-
 
@@ -267,6 +292,7 @@ jobs:
         env:
           BROWSERS: ${{ inputs.playwright-browsers }}
         run: |
+          set -f # word-split the list, but do not expand globs
           # shellcheck disable=SC2086 # browser list must word-split
           case "$BROWSERS" in
             all) npx playwright install --with-deps ;;
@@ -303,7 +329,7 @@ jobs:
 
       # TEST_CMD stays unquoted: it may carry arguments after the script name
       # and must word-split. As in e2e-docker.yml, quoted arguments inside the
-      # value are not honoured.
+      # value are not honoured; globs are passed through unexpanded.
       - name: Run Playwright tests
         if: inputs.test-command-override == ''
         working-directory: ${{ inputs.playwright-directory }}
@@ -311,6 +337,7 @@ jobs:
           PM: ${{ inputs.package-manager }}
           TEST_CMD: ${{ inputs.test-command }}
         run: |
+          set -f # word-split the arguments, but do not expand globs
           # shellcheck disable=SC2086 # test-command may carry arguments
           case "$PM" in
             pnpm) pnpm $TEST_CMD ;;

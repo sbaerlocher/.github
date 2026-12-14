@@ -164,7 +164,11 @@ jobs:
             echo "::error::project should have failed on empty command but reported '${{ steps.project.outcome }}'"
             exit 1
           fi
-          echo "project correctly failed on empty command"
+          if command -v dde >/dev/null 2>&1; then
+            echo "::error::dde is on PATH — setup-dde ran before the command check"
+            exit 1
+          fi
+          echo "project correctly failed on empty command before setup-dde"
 
   smoke-project-invalid-inputs:
     name: project fails fast on invalid command and wait-timeout
@@ -234,7 +238,7 @@ jobs:
           mkdir -p fixture/.dde
           echo 'name: fixture' > fixture/.dde/config.yml
 
-      - name: Run project with an unknown subcommand (expected to fail in dde)
+      - name: Run project with an unknown subcommand
         id: project
         continue-on-error: true
         uses: ./.github/actions/project
@@ -244,14 +248,13 @@ jobs:
           system-install: 'false'
           install-mkcert: 'false'
 
-      - name: Assert dde ran and rejected the subcommand
+      # Only PATH is asserted: whether dde exits non-zero on an unknown
+      # subcommand is dde's behaviour, not this action's.
+      - name: Assert setup-dde ran
         shell: bash
         run: |
           set -euo pipefail
-          if [ "${{ steps.project.outcome }}" != "failure" ]; then
-            echo "::error::project should have failed but reported '${{ steps.project.outcome }}'"
-            exit 1
-          fi
+          echo "project outcome: ${{ steps.project.outcome }}"
           if ! command -v dde >/dev/null 2>&1; then
             echo "::error::dde is not on PATH — setup-dde did not run, suggesting nested 'uses:' resolution broke"
             exit 1
