@@ -96,12 +96,11 @@ jobs:
             echo "::error::project should have failed but reported '${{ steps.project.outcome }}'"
             exit 1
           fi
-          if ! command -v dde >/dev/null 2>&1; then
-            echo "::error::dde is not on PATH — setup-dde did not run, suggesting nested 'uses:' resolution broke"
+          if command -v dde >/dev/null 2>&1; then
+            echo "::error::dde is on PATH — setup-dde ran before the working-directory check"
             exit 1
           fi
-          dde --version
-          echo "project correctly failed at the working-directory existence check"
+          echo "project correctly failed at the working-directory check before setup-dde"
 
   smoke-project-missing-config:
     name: project fails fast without .dde/config.yml
@@ -132,12 +131,11 @@ jobs:
             echo "::error::project should have failed but reported '${{ steps.project.outcome }}'"
             exit 1
           fi
-          if ! command -v dde >/dev/null 2>&1; then
-            echo "::error::dde is not on PATH — setup-dde did not run"
+          if command -v dde >/dev/null 2>&1; then
+            echo "::error::dde is on PATH — setup-dde ran before the .dde/config.yml check"
             exit 1
           fi
-          dde --version
-          echo "project correctly failed at the .dde/config.yml check"
+          echo "project correctly failed at the .dde/config.yml check before setup-dde"
 
   smoke-project-empty-command:
     name: project fails fast on empty command
@@ -166,7 +164,102 @@ jobs:
             echo "::error::project should have failed on empty command but reported '${{ steps.project.outcome }}'"
             exit 1
           fi
-          echo "project correctly failed on empty command"
+          if command -v dde >/dev/null 2>&1; then
+            echo "::error::dde is on PATH — setup-dde ran before the command check"
+            exit 1
+          fi
+          echo "project correctly failed on empty command before setup-dde"
+
+  smoke-project-invalid-inputs:
+    name: project fails fast on invalid command and wait-timeout
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Create minimal dde project
+        run: |
+          mkdir -p fixture/.dde
+          echo 'name: fixture' > fixture/.dde/config.yml
+
+      - name: Run project with an invalid command (expected to fail)
+        id: command
+        continue-on-error: true
+        uses: ./.github/actions/project
+        with:
+          command: 'up --force'
+          working-directory: ./fixture
+          system-install: 'false'
+          install-mkcert: 'false'
+
+      - name: Run project with an invalid wait-timeout (expected to fail)
+        id: timeout
+        continue-on-error: true
+        uses: ./.github/actions/project
+        with:
+          working-directory: ./fixture
+          wait-url: https://localhost/
+          wait-timeout: '0'
+          system-install: 'false'
+          install-mkcert: 'false'
+
+      - name: Assert both failed before setup-dde
+        shell: bash
+        run: |
+          set -euo pipefail
+          for outcome in "${{ steps.command.outcome }}" "${{ steps.timeout.outcome }}"; do
+            if [ "$outcome" != "failure" ]; then
+              echo "::error::project should have failed but reported '$outcome'"
+              exit 1
+            fi
+          done
+          if command -v dde >/dev/null 2>&1; then
+            echo "::error::dde is on PATH — setup-dde ran before input validation"
+            exit 1
+          fi
+          echo "project correctly rejected both inputs before setup-dde"
+
+  # Valid inputs reach setup-dde, which project references by date tag. An
+  # unknown subcommand then fails inside dde itself, so this covers the nested
+  # `uses:` resolution without bringing a stack up.
+  smoke-project-nested-setup:
+    name: project installs dde via the nested setup-dde
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Create minimal dde project
+        run: |
+          mkdir -p fixture/.dde
+          echo 'name: fixture' > fixture/.dde/config.yml
+
+      - name: Run project with an unknown subcommand
+        id: project
+        continue-on-error: true
+        uses: ./.github/actions/project
+        with:
+          command: no-such-command
+          working-directory: ./fixture
+          system-install: 'false'
+          install-mkcert: 'false'
+
+      # Only PATH is asserted: whether dde exits non-zero on an unknown
+      # subcommand is dde's behaviour, not this action's.
+      - name: Assert setup-dde ran
+        shell: bash
+        run: |
+          set -euo pipefail
+          echo "project outcome: ${{ steps.project.outcome }}"
+          if ! command -v dde >/dev/null 2>&1; then
+            echo "::error::dde is not on PATH — setup-dde did not run, suggesting nested 'uses:' resolution broke"
+            exit 1
+          fi
+          dde --version
 
   # Runs `dde system:install` on an ephemeral hosted runner (as e2e-dde.yml
   # does) to cover the Linux NSS preparation: Chromium must trust the dde CA.
