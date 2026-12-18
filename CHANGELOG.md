@@ -26,6 +26,11 @@ Consumers pin a date tag and bump it via Renovate. Two rules make that safe:
 
 ### Fixed
 
+- **`ai-claude-review.yml`**: a review that is missing because the action step
+  failed (for example a failed plugin install) is reported as missing with a
+  red check, even when the pull request changes a workflow file. Only a green
+  action step without a review counts as a workflow-validation skip.
+
 - **`e2e-docker.yml`**: `setup-node` no longer gets `cache: bun`, which it does
   not support. Dependencies are cached through `actions/cache` for all four
   package managers, as in `e2e-dde.yml`. An unknown `package-manager` now

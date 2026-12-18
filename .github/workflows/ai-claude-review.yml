@@ -198,11 +198,6 @@ jobs:
             echo "last-review-sha=$SHA" >> "$GITHUB_OUTPUT"
           fi
 
-      # The id has no readers since the skip channel stopped asking the action
-      # for its outputs. Kept, not load-bearing: it costs nothing and keeps
-      # `steps.claude.outcome` addressable for a future guard. It does not
-      # affect how the step is labelled — `name:` does that, and this step has
-      # none, so it renders as its `uses:` line either way.
       # The rules that steer the verdict (severities, skip list) must not come
       # from the PR under review, or a PR could rewrite them and approve
       # itself. Copy the base branch's versions into a fixed directory the
@@ -233,6 +228,8 @@ jobs:
             fi
           done
 
+      # `Assert a review was posted` reads `steps.claude.outcome`: a workflow
+      # validation skip leaves this step green, a real failure does not.
       - id: claude
         uses: anthropics/claude-code-action@d305b0f28abc435c6c13fb5a49abec683fbfc74f # v1.0.296
         with:
@@ -526,6 +523,7 @@ jobs:
           # would suppress whichever text came second.
           SKIP_MARKER: '<!-- claude-review-skipped -->'
           DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+          ACTION_OUTCOME: ${{ steps.claude.outcome }}
         run: |
           set -euo pipefail
 
@@ -575,63 +573,69 @@ jobs:
           # narrow one recreates the one being fixed.
           SKIPPED=false
 
-          # `removed` is excluded: a workflow file deleted by the PR is absent
-          # from the head, so the blob lookup below would 404 on a state the
-          # action does not object to. `renamed` stays in — `.filename` is the
-          # new name, which is what exists at the head SHA.
-          #
-          # Captured into a variable first, not consumed straight from a process
-          # substitution: `set -e` and `pipefail` do not inspect a substituted
-          # command, so a rate-limited or 5xx `gh api` would silently yield an
-          # empty list and read as "no workflow files changed".
-          CHANGED_FILES_JSON=$(gh api --paginate "repos/$REPO/pulls/$PR/files" | jq -s 'add // []')
+          # The validation skip ends the action step green. A step that failed
+          # (plugin install, expired token, exhausted --max-turns) is a missing
+          # review whatever workflow files the PR changes, so the skip check
+          # only runs after a green step.
+          if [ "$ACTION_OUTCOME" = "success" ]; then
+            # `removed` is excluded: a workflow file deleted by the PR is absent
+            # from the head, so the blob lookup below would 404 on a state the
+            # action does not object to. `renamed` stays in — `.filename` is the
+            # new name, which is what exists at the head SHA.
+            #
+            # Captured into a variable first, not consumed straight from a process
+            # substitution: `set -e` and `pipefail` do not inspect a substituted
+            # command, so a rate-limited or 5xx `gh api` would silently yield an
+            # empty list and read as "no workflow files changed".
+            CHANGED_FILES_JSON=$(gh api --paginate "repos/$REPO/pulls/$PR/files" | jq -s 'add // []')
 
-          # Read loop instead of `mapfile -t`, which is a bash-4 builtin macOS's
-          # bash 3.2 does not have — same ruling as ci-gitops.yml and
-          # security-config.yml, and `runner` is consumer-settable here too.
-          # Process substitution rather than a pipe, so the loop runs in this
-          # shell and the `SKIPPED` it sets survives.
-          CHANGED_WORKFLOWS=()
-          while IFS= read -r workflow_file; do
-            CHANGED_WORKFLOWS+=("$workflow_file")
-          done < <(printf '%s' "$CHANGED_FILES_JSON" \
-            | jq -r '.[]
-                | select(.status != "removed")
-                | .filename
-                | select(startswith(".github/workflows/"))')
+            # Read loop instead of `mapfile -t`, which is a bash-4 builtin macOS's
+            # bash 3.2 does not have — same ruling as ci-gitops.yml and
+            # security-config.yml, and `runner` is consumer-settable here too.
+            # Process substitution rather than a pipe, so the loop runs in this
+            # shell and the `SKIPPED` it sets survives.
+            CHANGED_WORKFLOWS=()
+            while IFS= read -r workflow_file; do
+              CHANGED_WORKFLOWS+=("$workflow_file")
+            done < <(printf '%s' "$CHANGED_FILES_JSON" \
+              | jq -r '.[]
+                  | select(.status != "removed")
+                  | .filename
+                  | select(startswith(".github/workflows/"))')
 
-          # `${arr[@]+"${arr[@]}"}` guards the empty-array case, which `set -u`
-          # rejects on bash < 4.4.
-          for FILE in ${CHANGED_WORKFLOWS[@]+"${CHANGED_WORKFLOWS[@]}"}; do
-            # The path is interpolated into the URL, so it is percent-encoded
-            # first — a filename may contain characters that are not URL-safe,
-            # and an unencoded one makes the request malformed rather than
-            # answered. Encoded per segment: `@uri` on the whole path would turn
-            # its slashes into `%2F` and address a single oddly-named file at
-            # the repo root. `-X GET` with `-f` puts `ref` in the query string;
-            # without the explicit method `gh` would POST it as a body.
-            FILE_PATH_ENC=$(jq -rn --arg p "$FILE" '$p | split("/") | map(@uri) | join("/")')
+            # `${arr[@]+"${arr[@]}"}` guards the empty-array case, which `set -u`
+            # rejects on bash < 4.4.
+            for FILE in ${CHANGED_WORKFLOWS[@]+"${CHANGED_WORKFLOWS[@]}"}; do
+              # The path is interpolated into the URL, so it is percent-encoded
+              # first — a filename may contain characters that are not URL-safe,
+              # and an unencoded one makes the request malformed rather than
+              # answered. Encoded per segment: `@uri` on the whole path would turn
+              # its slashes into `%2F` and address a single oddly-named file at
+              # the repo root. `-X GET` with `-f` puts `ref` in the query string;
+              # without the explicit method `gh` would POST it as a body.
+              FILE_PATH_ENC=$(jq -rn --arg p "$FILE" '$p | split("/") | map(@uri) | join("/")')
 
-            # Blob SHAs, not file contents: the comparison only needs to know
-            # whether the two sides differ, and the blob SHA is what the API
-            # returns for free on both.
-            HEAD_BLOB=$(gh api -X GET "repos/$REPO/contents/$FILE_PATH_ENC" -f "ref=$HEAD_SHA" --jq '.sha')
+              # Blob SHAs, not file contents: the comparison only needs to know
+              # whether the two sides differ, and the blob SHA is what the API
+              # returns for free on both.
+              HEAD_BLOB=$(gh api -X GET "repos/$REPO/contents/$FILE_PATH_ENC" -f "ref=$HEAD_SHA" --jq '.sha')
 
-            # A file absent from the default branch is a difference, and it is
-            # exactly the case the action refuses: a workflow file the default
-            # branch has never seen. `|| true` keeps that 404 from ending the
-            # step under `set -e`; any other failure still surfaces as a
-            # difference, because an empty BASE_BLOB can only mean "differs",
-            # never "matches" — this errs toward reporting a skip, never toward
-            # calling an unreviewed diff reviewed.
-            BASE_BLOB=$(gh api -X GET "repos/$REPO/contents/$FILE_PATH_ENC" -f "ref=$DEFAULT_BRANCH" --jq '.sha' 2>/dev/null || true)
+              # A file absent from the default branch is a difference, and it is
+              # exactly the case the action refuses: a workflow file the default
+              # branch has never seen. `|| true` keeps that 404 from ending the
+              # step under `set -e`; any other failure still surfaces as a
+              # difference, because an empty BASE_BLOB can only mean "differs",
+              # never "matches" — this errs toward reporting a skip, never toward
+              # calling an unreviewed diff reviewed.
+              BASE_BLOB=$(gh api -X GET "repos/$REPO/contents/$FILE_PATH_ENC" -f "ref=$DEFAULT_BRANCH" --jq '.sha' 2>/dev/null || true)
 
-            if [ "$HEAD_BLOB" != "$BASE_BLOB" ]; then
-              echo "Workflow file $FILE differs from $DEFAULT_BRANCH — the action cannot run."
-              SKIPPED=true
-              break
-            fi
-          done
+              if [ "$HEAD_BLOB" != "$BASE_BLOB" ]; then
+                echo "Workflow file $FILE differs from $DEFAULT_BRANCH — the action cannot run."
+                SKIPPED=true
+                break
+              fi
+            done
+          fi
 
           # The action skips itself when the triggering workflow file differs
           # from the one on the default branch: the token exchange answers
