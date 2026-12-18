@@ -22,6 +22,16 @@ Consumers pin a date tag and bump it via Renovate. Two rules make that safe:
 
 ---
 
+## 2026-12-19
+
+### Fixed
+
+- **`e2e-docker.yml`**: `setup-node` no longer gets `cache: bun`, which it does
+  not support. Dependencies are cached through `actions/cache` for all four
+  package managers, as in `e2e-dde.yml`. An unknown `package-manager` now
+  fails the job before the Compose stack starts instead of skipping install
+  and tests with exit code 0.
+
 ## 2026-12-18
 
 ### Fixed

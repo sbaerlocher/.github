@@ -121,7 +121,7 @@ test:
     scripts/tests/test-continue-on-error-enforced.sh
     scripts/tests/test-renovate-fleet-regex.sh
     scripts/tests/test-check-changelog.sh
-    scripts/tests/test-e2e-dde-contract.sh
+    scripts/tests/test-e2e-playwright-contract.sh
 
 # fmt → format Markdown and JSON in place
 fmt:

@@ -154,6 +154,6 @@ matrix. Its `smoke-project-*` fail-fast jobs assert that dde is not on `PATH`,
 proving the validation ran before `setup-dde`. `smoke-project-nested-setup`
 passes validation and reaches the tagged `setup-dde` via the full path, so a
 `setup-dde` change is validated through `project` only after the next date
-tag. The Playwright half of `e2e-dde.yml` has no runtime self-test;
-`scripts/tests/test-e2e-dde-contract.sh` checks its setup order and
-package-manager branches statically.
+tag. The Playwright half of `e2e-dde.yml` and `e2e-docker.yml` has no
+runtime self-test; `scripts/tests/test-e2e-playwright-contract.sh` checks
+the setup order and package-manager branches of both statically.

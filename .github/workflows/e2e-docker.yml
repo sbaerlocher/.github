@@ -105,6 +105,19 @@ jobs:
         with:
           persist-credentials: false
 
+      # Fail on a typo before the Compose stack starts.
+      - name: Validate package-manager
+        env:
+          PM: ${{ inputs.package-manager }}
+        run: |
+          case "$PM" in
+            npm|pnpm|yarn|bun) ;;
+            *)
+              echo "::error::Unsupported package-manager: $PM (expected npm, pnpm, yarn or bun)"
+              exit 1
+              ;;
+          esac
+
       # Docker Compose Setup
       - name: Start E2E stack
         env:
@@ -119,7 +132,10 @@ jobs:
           COMPOSE_FILE_PATH: ${{ inputs.compose-file }}
         run: docker compose -f "$COMPOSE_FILE_PATH" ps
 
-      # Setup the package manager before Node.js: setup-node's `cache:` calls it
+      # pnpm and Bun come first: the cache-dir step below calls the package
+      # manager. setup-node's own `cache:` is not used because it does not
+      # support bun; dependencies are cached through actions/cache instead,
+      # as in e2e-dde.yml and ci-js.yml.
       - name: Setup pnpm
         if: inputs.package-manager == 'pnpm'
         uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
@@ -128,25 +144,62 @@ jobs:
         if: inputs.package-manager == 'bun'
         uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
 
-      # Setup Node.js for Playwright
       - name: Setup Node.js
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: ${{ inputs.node-version }}
-          cache: ${{ inputs.package-manager }}
-          cache-dependency-path: ${{ inputs.playwright-directory }}/${{ inputs.package-manager == 'pnpm' && 'pnpm-lock.yaml' || inputs.package-manager == 'yarn' && 'yarn.lock' || inputs.package-manager == 'bun' && 'bun.lock' || 'package-lock.json' }}
 
-      # Install Playwright dependencies
+      # The key hashes only the lockfiles in playwright-directory: the Compose
+      # stack may have written root-owned files into the checkout, which a
+      # workspace-wide hashFiles('**/...') would have to walk.
+      - name: Get cache directory
+        id: cache-dir
+        working-directory: ${{ inputs.playwright-directory }}
+        env:
+          PM: ${{ inputs.package-manager }}
+        run: |
+          case "$PM" in
+            pnpm) dir=$(pnpm store path) ;;
+            bun) dir="$HOME/.bun/install/cache" ;;
+            yarn) dir=$(yarn cache dir 2>/dev/null || yarn config get cacheFolder) ;; # classic, then Berry
+            npm) dir=$(npm config get cache) ;;
+            *)
+              echo "::error::Unsupported package-manager: $PM (expected npm, pnpm, yarn or bun)"
+              exit 1
+              ;;
+          esac
+          if [ -z "$dir" ]; then
+            echo "::error::Could not determine the $PM cache directory"
+            exit 1
+          fi
+          hash=$(cat pnpm-lock.yaml package-lock.json yarn.lock bun.lock bun.lockb 2>/dev/null | sha256sum | cut -d' ' -f1)
+          {
+            echo "dir=$dir"
+            echo "hash=$hash"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Cache dependencies
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ steps.cache-dir.outputs.dir }}
+          key: ${{ runner.os }}-e2e-${{ inputs.package-manager }}-${{ steps.cache-dir.outputs.hash }}
+          restore-keys: |
+            ${{ runner.os }}-e2e-${{ inputs.package-manager }}-
+
       - name: Install dependencies
         working-directory: ${{ inputs.playwright-directory }}
         env:
-          PACKAGE_MANAGER: ${{ inputs.package-manager }}
+          PM: ${{ inputs.package-manager }}
         run: |
-          case "$PACKAGE_MANAGER" in
+          case "$PM" in
             pnpm) pnpm install --frozen-lockfile ;;
             bun) bun install --frozen-lockfile ;;
             yarn) yarn install --frozen-lockfile ;;
             npm) npm ci ;;
+            *)
+              echo "::error::Unsupported package-manager: $PM (expected npm, pnpm, yarn or bun)"
+              exit 1
+              ;;
           esac
 
       # PLAYWRIGHT_BROWSERS stays unquoted in the install call: it is a
@@ -171,15 +224,19 @@ jobs:
       - name: Run Playwright tests
         working-directory: ${{ inputs.playwright-directory }}
         env:
-          PACKAGE_MANAGER: ${{ inputs.package-manager }}
+          PM: ${{ inputs.package-manager }}
           TEST_COMMAND: ${{ inputs.test-command }}
         run: |
           # shellcheck disable=SC2086 # test-command may carry arguments
-          case "$PACKAGE_MANAGER" in
+          case "$PM" in
             pnpm) pnpm $TEST_COMMAND ;;
             bun) bun run $TEST_COMMAND ;;
             yarn) yarn $TEST_COMMAND ;;
             npm) npm run $TEST_COMMAND ;;
+            *)
+              echo "::error::Unsupported package-manager: $PM (expected npm, pnpm, yarn or bun)"
+              exit 1
+              ;;
           esac
 
       # Save container logs on failure
