@@ -24,13 +24,33 @@ Consumers pin a date tag and bump it via Renovate. Two rules make that safe:
 
 ## 2026-12-19
 
+### ⚠ BREAKING
+
+- **`e2e-dde.yml`, `e2e-docker.yml`**: `node-version` defaults to `26`
+  (current LTS) instead of `20`, which reached end of life on 2026-04-30.
+  Migration: pass `node-version: '20'` only if the tests do not yet run on
+  Node 26, and move off it soon.
+
+### Added
+
+- **`e2e-docker.yml`**: `pnpm-package-json-file` sets the `package.json` that
+  pnpm setup reads `packageManager` from. The default `package.json` keeps the
+  current behaviour; pass `<playwright-directory>/package.json` to match
+  `e2e-dde.yml`.
+
 ### Fixed
 
+- **`e2e-dde.yml`, `e2e-docker.yml`**: the dependency cache key also hashes
+  lockfiles in the parent directories of `playwright-directory` up to the
+  checkout root, so a workspace lockfile at the repository root invalidates
+  the cache. Callers with a lockfile above `playwright-directory` miss the
+  cache once.
+- **`e2e-docker.yml`**: `playwright-browsers` and `test-command` are no longer
+  glob-expanded when they are word-split, as in `e2e-dde.yml`.
 - **`ai-claude-review.yml`**: a review that is missing because the action step
   failed (for example a failed plugin install) is reported as missing with a
   red check, even when the pull request changes a workflow file. Only a green
   action step without a review counts as a workflow-validation skip.
-
 - **`e2e-docker.yml`**: `setup-node` no longer gets `cache: bun`, which it does
   not support. Dependencies are cached through `actions/cache` for all four
   package managers, as in `e2e-dde.yml`. An unknown `package-manager` now

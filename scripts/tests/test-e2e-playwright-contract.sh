@@ -12,6 +12,12 @@
 #   tests with exit 0.
 # - `Validate package-manager` runs right after the checkout, so a typo fails
 #   before the Compose stack or the dde project starts.
+# - the browser install and the test run call `set -f` before word-splitting
+#   their caller value, so a `*` in it is passed through, not globbed.
+# - the cache key hashes lockfiles from playwright-directory up to the checkout
+#   root, so a workspace lockfile at the repo root counts.
+# - `node-version` defaults to the same even (LTS) major in both workflows, at
+#   least 24; Node 20 reached end of life on 2026-04-30.
 #
 # Run: scripts/tests/test-e2e-playwright-contract.sh
 # WORKFLOW_DIR overrides .github/workflows, e.g. to check an old revision.
@@ -37,7 +43,10 @@ check() {
     python3 - "$workflow" "$job" <<'PY'
 import re, sys, yaml
 
-steps = yaml.safe_load(open(sys.argv[1]))["jobs"][sys.argv[2]]["steps"]
+doc = yaml.safe_load(open(sys.argv[1]))
+steps = doc["jobs"][sys.argv[2]]["steps"]
+# PyYAML reads the `on:` key as boolean True.
+inputs = (doc.get("on") or doc.get(True))["workflow_call"]["inputs"]
 names = [s.get("name", "") for s in steps]
 
 def index(name):
@@ -74,12 +83,29 @@ for step in steps:
 if case_blocks < 4:
     print(f"expected at least 4 case \"$PM\" blocks, found {case_blocks}")
 
+for name in ("Install Playwright browsers", "Run Playwright tests"):
+    i = index(name)
+    if i is not None and not re.search(r"^\s*set -f\b", steps[i].get("run", ""), re.M):
+        print(f"`{name}` word-splits its input without `set -f`")
+
+i = index("Get cache directory")
+if i is not None:
+    run = steps[i].get("run", "")
+    if "GITHUB_WORKSPACE" not in run or "dirname" not in run:
+        print("`Get cache directory` does not hash lockfiles up to the checkout root")
+
+node = str(inputs.get("node-version", {}).get("default", ""))
+print(f"#node {node}")
+if not node.isdigit() or int(node) % 2 or int(node) < 24:
+    print(f"`node-version` default {node!r} is not a supported LTS major (even, >= 24)")
+
 print(f"#counts {case_blocks} case blocks")
 PY
   )" || fail "could not parse $file"
 
   counts="$(printf '%s\n' "$errors" | sed -n 's/^#counts //p')"
-  errors="$(printf '%s\n' "$errors" | grep -v '^#counts ' || true)"
+  node="$(printf '%s\n' "$errors" | sed -n 's/^#node //p')"
+  errors="$(printf '%s\n' "$errors" | grep -v -e '^#counts ' -e '^#node ' || true)"
 
   # Emitted unconditionally, so its absence means the parser died early.
   [ -n "$counts" ] || fail "the $file parser did not run to completion"
@@ -90,7 +116,13 @@ PY
   fi
 
   echo "PASS: $file package-manager contract holds ($counts)"
+  NODE_DEFAULTS="${NODE_DEFAULTS:-} $node"
 }
 
 check e2e-dde.yml e2e-dde
 check e2e-docker.yml e2e-docker
+
+# shellcheck disable=SC2086 # split the collected defaults
+set -- $NODE_DEFAULTS
+[ "$1" = "$2" ] || fail "node-version defaults differ: e2e-dde.yml $1, e2e-docker.yml $2"
+echo "PASS: both workflows default node-version to $1"
