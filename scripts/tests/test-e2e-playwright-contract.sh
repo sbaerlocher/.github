@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Static contract for the Playwright half of e2e-dde.yml, which has no runtime
-# self-test in this repo:
+# Static contract for the Playwright half of e2e-dde.yml and e2e-docker.yml,
+# which have no runtime self-test in this repo:
 #
 # - pnpm and Bun are set up before Node.js and before anything that calls the
 #   package manager. setup-node with `cache: pnpm` used to run first and failed
@@ -10,27 +10,34 @@
 # - every `case "$PM"` block ends in a `*)` branch that exits non-zero, so a
 #   typo in `package-manager` fails the job instead of skipping install and
 #   tests with exit 0.
+# - `Validate package-manager` runs right after the checkout, so a typo fails
+#   before the Compose stack or the dde project starts.
 #
-# Run: scripts/tests/test-e2e-dde-contract.sh
+# Run: scripts/tests/test-e2e-playwright-contract.sh
+# WORKFLOW_DIR overrides .github/workflows, e.g. to check an old revision.
 set -euo pipefail
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO="$(cd "$HERE/../.." && pwd)"
-WORKFLOW="$REPO/.github/workflows/e2e-dde.yml"
+WORKFLOW_DIR="${WORKFLOW_DIR:-$REPO/.github/workflows}"
 
 fail() {
   echo "FAIL: $1" >&2
   exit 1
 }
 
-[ -f "$WORKFLOW" ] || fail "$WORKFLOW not found"
 command -v python3 >/dev/null 2>&1 || fail "python3 required to parse the workflow YAML"
 
-ERRORS="$(
-  python3 - "$WORKFLOW" <<'PY'
+check() {
+  local file="$1" job="$2" workflow errors counts
+  workflow="$WORKFLOW_DIR/$file"
+  [ -f "$workflow" ] || fail "$workflow not found"
+
+  errors="$(
+    python3 - "$workflow" "$job" <<'PY'
 import re, sys, yaml
 
-steps = yaml.safe_load(open(sys.argv[1]))["jobs"]["e2e-dde"]["steps"]
+steps = yaml.safe_load(open(sys.argv[1]))["jobs"][sys.argv[2]]["steps"]
 names = [s.get("name", "") for s in steps]
 
 def index(name):
@@ -38,6 +45,12 @@ def index(name):
         print(f"step `{name}` not found")
         return None
     return names.index(name)
+
+validate = index("Validate package-manager")
+if validate is not None:
+    for s in steps[:validate]:
+        if "actions/checkout@" not in s.get("uses", ""):
+            print(f"`{s.get('name')}` runs before `Validate package-manager`")
 
 node = index("Setup Node.js")
 for pm in ("Setup pnpm", "Setup Bun"):
@@ -57,22 +70,27 @@ for step in steps:
         if not default or "exit 1" not in default.group(1):
             print(f"`{step.get('name')}`: case \"$PM\" has no `*)` branch that exits 1")
 
-if case_blocks < 3:
-    print(f"expected at least 3 case \"$PM\" blocks, found {case_blocks}")
+# Validate package-manager, cache directory, install, run tests.
+if case_blocks < 4:
+    print(f"expected at least 4 case \"$PM\" blocks, found {case_blocks}")
 
 print(f"#counts {case_blocks} case blocks")
 PY
-)" || fail "could not parse the workflow YAML"
+  )" || fail "could not parse $file"
 
-COUNTS="$(printf '%s\n' "$ERRORS" | sed -n 's/^#counts //p')"
-ERRORS="$(printf '%s\n' "$ERRORS" | grep -v '^#counts ' || true)"
+  counts="$(printf '%s\n' "$errors" | sed -n 's/^#counts //p')"
+  errors="$(printf '%s\n' "$errors" | grep -v '^#counts ' || true)"
 
-# Emitted unconditionally, so its absence means the parser died early.
-[ -n "$COUNTS" ] || fail "the workflow parser did not run to completion"
+  # Emitted unconditionally, so its absence means the parser died early.
+  [ -n "$counts" ] || fail "the $file parser did not run to completion"
 
-if [ -n "$ERRORS" ]; then
-  echo "$ERRORS" >&2
-  fail "e2e-dde.yml breaks its package-manager contract"
-fi
+  if [ -n "$errors" ]; then
+    echo "$errors" >&2
+    fail "$file breaks its package-manager contract"
+  fi
 
-echo "PASS: e2e-dde.yml package-manager contract holds ($COUNTS)"
+  echo "PASS: $file package-manager contract holds ($counts)"
+}
+
+check e2e-dde.yml e2e-dde
+check e2e-docker.yml e2e-docker
