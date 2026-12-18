@@ -22,6 +22,13 @@ Consumers pin a date tag and bump it via Renovate. Two rules make that safe:
 
 ---
 
+## 2026-12-18
+
+### Fixed
+
+- **`ci-ansible.yml`**: `actions/cache` is pinned to v6.1.0 so the cache step
+  runs on Node 24.
+
 ## 2026-12-14
 
 ### Fixed
