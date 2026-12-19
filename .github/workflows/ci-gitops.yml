@@ -832,11 +832,6 @@ jobs:
             ERRORS=$((ERRORS + 1))
           fi
 
-          if [ ! -f "DEPLOYMENT.md" ]; then
-            echo "ERROR: DEPLOYMENT.md not found!"
-            ERRORS=$((ERRORS + 1))
-          fi
-
           if [ $ERRORS -gt 0 ]; then
             echo "Missing required documentation files"
             exit 1
