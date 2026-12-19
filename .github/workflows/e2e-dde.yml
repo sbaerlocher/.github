@@ -43,7 +43,7 @@ on:
       node-version:
         type: string
         required: false
-        default: '20'
+        default: '26'
         description: 'Node.js version for Playwright'
       package-manager:
         type: string
@@ -234,9 +234,10 @@ jobs:
         with:
           node-version: ${{ inputs.node-version }}
 
-      # The key hashes only the lockfiles in playwright-directory: by now the
-      # dde containers may have written root-owned files into the checkout,
-      # which a workspace-wide hashFiles('**/...') would have to walk.
+      # The key hashes the lockfiles in playwright-directory and its parents up
+      # to the checkout root, not hashFiles('**/...'): by now the dde
+      # containers may have written root-owned files into the checkout, which
+      # a workspace-wide glob would have to walk.
       - name: Get cache directory
         id: cache-dir
         working-directory: ${{ inputs.playwright-directory }}
@@ -257,7 +258,18 @@ jobs:
             echo "::error::Could not determine the $PM cache directory"
             exit 1
           fi
-          hash=$(cat pnpm-lock.yaml package-lock.json yarn.lock bun.lock bun.lockb 2>/dev/null | sha256sum | cut -d' ' -f1)
+          # Lockfiles from playwright-directory up to the checkout root: in a
+          # workspace the one the package manager reads sits at the root.
+          root=$(cd "$GITHUB_WORKSPACE" && pwd -P)
+          hash=$(
+            d=$(pwd -P)
+            while :; do
+              cat "$d/pnpm-lock.yaml" "$d/package-lock.json" "$d/yarn.lock" \
+                "$d/bun.lock" "$d/bun.lockb" 2>/dev/null || true
+              if [ "$d" = "$root" ] || [ "$d" = / ]; then break; fi
+              d=$(dirname "$d")
+            done | sha256sum | cut -d' ' -f1
+          )
           {
             echo "dir=$dir"
             echo "hash=$hash"

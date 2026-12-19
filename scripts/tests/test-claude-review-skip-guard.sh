@@ -17,6 +17,11 @@
 # under. A channel that breaks now falls through to the red path rather than
 # resolving to "skipped".
 #
+# The changed-files check alone cannot tell a validation skip from an action
+# that failed for another reason (PR #513: "Failed to install plugin"), so it
+# only runs after a green action step. A validation skip ends that step green;
+# a failure is reported as a missing review.
+#
 # This file pins that wiring: the API query, the path filter, the default-branch
 # comparison, and the absence of the retired output. It also pins the branch
 # order, which is what keeps the review check ahead of the skip branch.
@@ -90,6 +95,20 @@ grep -q '"\$HEAD_BLOB" != "\$BASE_BLOB"' <<<"$BODY" ||
 # The channel has to actually feed the branch below.
 grep -q 'SKIPPED=true' <<<"$BODY" ||
   fail "the assertion step never sets SKIPPED=true; the skip branch is unreachable"
+
+# --- 1b. only a green action step can be a skip ------------------------------
+
+# Without this gate a failed action step on a PR that changes any workflow file
+# is reported as a skip: green check, no review.
+grep -q '^ *ACTION_OUTCOME: \${{ steps\.claude\.outcome }}$' "$WORKFLOW" ||
+  fail "the assertion step does not receive steps.claude.outcome; a failed action step would be reported as a skip"
+
+# shellcheck disable=SC2016 # the $ACTION_OUTCOME text is matched literally in the YAML
+GATE_OFFSET="$(grep -n '^ *if \[ "\$ACTION_OUTCOME" = "success" \]; then$' <<<"$BODY" | cut -d: -f1 || true)"
+[ -n "$GATE_OFFSET" ] || fail "the skip check is not gated on a green action step"
+SET_OFFSET="$(grep -n 'SKIPPED=true' <<<"$BODY" | head -1 | cut -d: -f1)"
+[ "$GATE_OFFSET" -lt "$SET_OFFSET" ] ||
+  fail "SKIPPED=true is set before the action-outcome gate"
 
 # --- 2. the retired action-output channel is gone ----------------------------
 

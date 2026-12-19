@@ -29,8 +29,18 @@ on:
       node-version:
         type: string
         required: false
-        default: '20'
+        default: '26'
         description: 'Node.js version for Playwright'
+      pnpm-package-json-file:
+        type: string
+        required: false
+        default: 'package.json'
+        description: >-
+          package.json that pnpm/action-setup reads `packageManager` from,
+          relative to the repository root. Only used with
+          `package-manager: pnpm`. Set it to
+          `<playwright-directory>/package.json` when only that file pins pnpm,
+          as e2e-dde.yml does.
       package-manager:
         type: string
         required: false
@@ -139,6 +149,8 @@ jobs:
       - name: Setup pnpm
         if: inputs.package-manager == 'pnpm'
         uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        with:
+          package_json_file: ${{ inputs.pnpm-package-json-file }}
 
       - name: Setup Bun
         if: inputs.package-manager == 'bun'
@@ -149,9 +161,10 @@ jobs:
         with:
           node-version: ${{ inputs.node-version }}
 
-      # The key hashes only the lockfiles in playwright-directory: the Compose
-      # stack may have written root-owned files into the checkout, which a
-      # workspace-wide hashFiles('**/...') would have to walk.
+      # The key hashes the lockfiles in playwright-directory and its parents up
+      # to the checkout root, not hashFiles('**/...'): the Compose stack may
+      # have written root-owned files into the checkout, which a
+      # workspace-wide glob would have to walk.
       - name: Get cache directory
         id: cache-dir
         working-directory: ${{ inputs.playwright-directory }}
@@ -172,7 +185,18 @@ jobs:
             echo "::error::Could not determine the $PM cache directory"
             exit 1
           fi
-          hash=$(cat pnpm-lock.yaml package-lock.json yarn.lock bun.lock bun.lockb 2>/dev/null | sha256sum | cut -d' ' -f1)
+          # Lockfiles from playwright-directory up to the checkout root: in a
+          # workspace the one the package manager reads sits at the root.
+          root=$(cd "$GITHUB_WORKSPACE" && pwd -P)
+          hash=$(
+            d=$(pwd -P)
+            while :; do
+              cat "$d/pnpm-lock.yaml" "$d/package-lock.json" "$d/yarn.lock" \
+                "$d/bun.lock" "$d/bun.lockb" 2>/dev/null || true
+              if [ "$d" = "$root" ] || [ "$d" = / ]; then break; fi
+              d=$(dirname "$d")
+            done | sha256sum | cut -d' ' -f1
+          )
           {
             echo "dir=$dir"
             echo "hash=$hash"
@@ -210,6 +234,7 @@ jobs:
         env:
           PLAYWRIGHT_BROWSERS: ${{ inputs.playwright-browsers }}
         run: |
+          set -f # word-split the list, but do not expand globs
           # shellcheck disable=SC2086 # browser list must word-split
           case "$PLAYWRIGHT_BROWSERS" in
             all) npx playwright install --with-deps ;;
@@ -220,13 +245,15 @@ jobs:
       #
       # TEST_COMMAND stays unquoted: it may carry arguments after the script name
       # and must word-split. As in ci-js.yml, that means it is no longer
-      # shell-parsed — quoted arguments inside the value are not honoured.
+      # shell-parsed — quoted arguments inside the value are not honoured; globs
+      # are passed through unexpanded.
       - name: Run Playwright tests
         working-directory: ${{ inputs.playwright-directory }}
         env:
           PM: ${{ inputs.package-manager }}
           TEST_COMMAND: ${{ inputs.test-command }}
         run: |
+          set -f # word-split the arguments, but do not expand globs
           # shellcheck disable=SC2086 # test-command may carry arguments
           case "$PM" in
             pnpm) pnpm $TEST_COMMAND ;;

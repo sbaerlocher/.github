@@ -156,4 +156,6 @@ passes validation and reaches the tagged `setup-dde` via the full path, so a
 `setup-dde` change is validated through `project` only after the next date
 tag. The Playwright half of `e2e-dde.yml` and `e2e-docker.yml` has no
 runtime self-test; `scripts/tests/test-e2e-playwright-contract.sh` checks
-the setup order and package-manager branches of both statically.
+the setup order, the package-manager branches, `set -f` before word-splitting
+caller values, the lockfile walk of the cache key and the `node-version`
+default of both statically.
