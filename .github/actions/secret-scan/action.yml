@@ -23,7 +23,7 @@ inputs:
     description: 'TruffleHog version without the v prefix'
     required: false
     # renovate: datasource=github-releases depName=trufflesecurity/trufflehog extractVersion=^v(?<version>.+)$
-    default: '3.100.1'
+    default: '3.100.2'
 
 runs:
   using: composite
