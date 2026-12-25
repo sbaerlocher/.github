@@ -1,0 +1,144 @@
+---
+name: Continuous Integration - Python
+
+on:
+  workflow_call:
+    inputs:
+      runner:
+        type: string
+        required: false
+        default: 'ubuntu-latest'
+        description: >-
+          Single runner label for all jobs in this workflow (e.g.
+          `ubuntu-latest`, `self-hosted`). Runner groups and multi-label
+          selectors are not supported.
+      python-version:
+        type: string
+        required: false
+        default: '3.13'
+        description: 'Python version passed to actions/setup-python'
+      repository:
+        type: string
+        required: false
+        default: ''
+        description: >-
+          Optional second repository (`owner/name`) checked out next to the
+          caller's code, e.g. the upstream source a plugin is tested against.
+          Empty skips the second checkout. Requires `path`.
+      ref:
+        type: string
+        required: false
+        default: ''
+        description: >-
+          Branch, tag or SHA of `repository`. Empty uses its default branch.
+      path:
+        type: string
+        required: false
+        default: ''
+        description: >-
+          Directory under the workspace for the `repository` checkout. Must be
+          set whenever `repository` is, so it does not overwrite the caller's
+          checkout.
+      pythonpath:
+        type: string
+        required: false
+        default: ''
+        description: >-
+          Value of `PYTHONPATH` for the setup and test commands, e.g. the
+          `path` of the second checkout. Empty leaves it unset.
+      setup-command:
+        type: string
+        required: false
+        default: ''
+        description: >-
+          Optional shell command run before the tests, e.g. creating a venv
+          and installing dependencies. Empty skips the step. Each step runs
+          in its own shell, so a venv activated here is not active in
+          `test-command`: call `.venv/bin/python` there, or append `.venv/bin`
+          to `$GITHUB_PATH` in this command.
+      test-command:
+        type: string
+        required: false
+        default: 'python -m unittest discover -v'
+        description: 'Shell command that runs the tests'
+      cancel-in-progress:
+        type: boolean
+        required: false
+        default: true
+        description: |
+          Whether to cancel in-progress runs in the same concurrency group.
+          Default matches this workflow's intended semantics; override only
+          for matrix or fan-out invocations that need different semantics
+          than the single-call default.
+      concurrency-suffix:
+        type: string
+        required: false
+        default: ''
+        description: |
+          Optional suffix appended to the concurrency group as `-<suffix>`.
+          Empty default preserves the original group name; set to separate
+          parallel invocations of this reusable from the same caller (e.g.
+          per-matrix-leg or per-mode).
+
+permissions:
+  contents: read
+
+concurrency:
+  group: >-
+    ${{ github.workflow }}-${{ github.ref }}${{
+      inputs.concurrency-suffix != '' && format('-{0}', inputs.concurrency-suffix) || ''
+    }}
+  cancel-in-progress: ${{ inputs.cancel-in-progress }}
+
+jobs:
+  test:
+    name: Test
+    runs-on: ${{ inputs.runner }}
+    timeout-minutes: 20
+
+    steps:
+      # Checked before any checkout: `actions/checkout` with an empty `path`
+      # would clean the workspace and replace the caller's code.
+      - name: Validate inputs
+        env:
+          REPOSITORY: ${{ inputs.repository }}
+          CHECKOUT_PATH: ${{ inputs.path }}
+        run: |
+          if [ -n "$REPOSITORY" ] && [ -z "$CHECKOUT_PATH" ]; then
+            echo "::error::repository is set but path is empty; pass a path for the second checkout"
+            exit 1
+          fi
+
+      - name: Repository Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Checkout ${{ inputs.repository }}
+        if: inputs.repository != ''
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: ${{ inputs.repository }}
+          ref: ${{ inputs.ref }}
+          path: ${{ inputs.path }}
+          persist-credentials: false
+
+      - name: Setup Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: ${{ inputs.python-version }}
+
+      # An empty PYTHONPATH is ignored by CPython, so the env needs no
+      # condition.
+      - name: Setup
+        if: inputs.setup-command != ''
+        env:
+          PYTHONPATH: ${{ inputs.pythonpath }}
+          SETUP_COMMAND: ${{ inputs.setup-command }}
+        run: eval "$SETUP_COMMAND"
+
+      - name: Test
+        env:
+          PYTHONPATH: ${{ inputs.pythonpath }}
+          TEST_COMMAND: ${{ inputs.test-command }}
+        run: eval "$TEST_COMMAND"

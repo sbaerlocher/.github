@@ -10,7 +10,7 @@ Centralized CI/CD building blocks for all repositories under
 each workflow by date tag and let Renovate keep them current.
 
 - **Model:** rolling release with date tags (`YYYY-MM-DD`)
-- **Reusable workflows:** 24 (plus 6 internal to this repo)
+- **Reusable workflows:** 25 (plus 6 internal to this repo)
 
 ---
 
@@ -76,7 +76,7 @@ jobs:
 
 All files live in [.github/workflows/](./.github/workflows/).
 
-### CI — Continuous Integration (5)
+### CI — Continuous Integration (6)
 
 | File                                                       | Purpose                                    |
 | ---------------------------------------------------------- | ------------------------------------------ |
@@ -84,6 +84,7 @@ All files live in [.github/workflows/](./.github/workflows/).
 | [`ci-gitops.yml`](./.github/workflows/ci-gitops.yml)       | Fleet, Helm, kubeconform, pytest           |
 | [`ci-go.yml`](./.github/workflows/ci-go.yml)               | Build, test, golangci-lint (opt-in), gosec |
 | [`ci-js.yml`](./.github/workflows/ci-js.yml)               | Quality, tests, audit (multi-pm)           |
+| [`ci-python.yml`](./.github/workflows/ci-python.yml)       | Python tests, optional second checkout     |
 | [`ci-terraform.yml`](./.github/workflows/ci-terraform.yml) | `terraform fmt`, validate, tflint, Trivy   |
 
 ### Security — Scanning & Analysis (6)
@@ -187,6 +188,7 @@ tag up to date):
 - **JavaScript / TypeScript** — `ci-js.yml`; optional `release-npm.yml`,
   `deploy-cloudflare-workers.yml`
 - **Go** — `ci-go.yml`; optional `release-go.yml`, `release-docker.yml`
+- **Python** — `ci-python.yml`
 - **Terraform / IaC** — `ci-terraform.yml`, `deploy-terraform.yml`;
   optional `ops-terraform-orchestration.yml`
 - **GitOps (Fleet / Helm)** — `ci-gitops.yml`; optional `release-helm.yml`
