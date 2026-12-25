@@ -22,6 +22,18 @@ Consumers pin a date tag and bump it via Renovate. Two rules make that safe:
 
 ---
 
+## 2026-12-25
+
+### Added
+
+- **`ci-python.yml`**: new reusable for Python repositories without a GitOps
+  layout. It sets up `python-version` (default `3.13`) and runs `test-command`
+  (default `python -m unittest discover -v`), with an optional
+  `setup-command` before it and an optional `PYTHONPATH` via `pythonpath`.
+  `repository`, `ref` and `path` check out a second repository next to the
+  caller's code. `runner`, `cancel-in-progress` and `concurrency-suffix`
+  follow the workflow conventions.
+
 ## 2026-12-19
 
 ### ⚠ BREAKING
