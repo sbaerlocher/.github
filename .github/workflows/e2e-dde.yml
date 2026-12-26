@@ -201,7 +201,7 @@ jobs:
 
       - name: Bring dde project up
         id: dde
-        uses: sbaerlocher/.github/.github/actions/project@2026-12-22
+        uses: sbaerlocher/.github/.github/actions/project@2026-12-25
         with:
           command: up
           version: ${{ inputs.dde-version }}
